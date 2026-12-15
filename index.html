@@ -5179,13 +5179,14 @@
           countdown: 3.99, offRoadT: 0, oilT: 0, raceStarted: false,
           shake: 0, flashT: 0,
           skyTimer: rnd(22, 34), skyPos: 0,
-          wallT: -1, fin: 0, raceT0: 0, ferrisA: 0, pos: 1, nitroPickups: 0, oilA: 0
+          wallT: -1, fin: 0, raceT0: 0, goAt: 0, lapStartT0: 0, lapStartProg: 0, pauseT0: 0, ferrisA: 0, pos: 1, nitroPickups: 0, oilA: 0
         };
       }
       let G = freshState();
       let bestLapStored = null, highScoreStored = 0;
       try {
         bestLapStored = parseFloat(localStorage.getItem('vajra_bestlap')) || null;
+        if (bestLapStored != null && bestLapStored < 20) { bestLapStored = null; try { localStorage.removeItem('vajra_bestlap'); } catch (e) { } }
         highScoreStored = parseInt(localStorage.getItem('vajra_highscore')) || 0;
       } catch (e) { }
 
@@ -5314,7 +5315,7 @@
         peer: null, on: false, host: false, ready: false, slot: 0, code: '',
         conns: [], mesh: {}, roster: [0], names: {}, colors: {}, peerIds: {},
         players: {}, seq: 0, seenSeq: {}, ver: 0, rtt: null, hitAt: {},
-        raceId: 0, reconnTries: 0, laps: 5
+        raceId: 0, reconnTries: 0, laps: 5, goAt: 0, standings: null
       };
       const netMsg = t => el('netmsg').textContent = t;
       const sendAll = (m, skip) => {
@@ -5423,7 +5424,9 @@
         const p = net.players[m.slot] || (net.players[m.slot] = { snaps: [], dead: false, fin: 0 });
         p.snaps.push({ a: m.a, off: m.off, yaw: m.yaw, spd: m.spd, prog: m.prog, at: performance.now() });
         if (p.snaps.length > 16) p.snaps.shift();
+        const finBefore = p.fin;
         p.dead = !!m.dead; p.fin = m.fin || 0;
+        if (net.host && p.fin > 0 && finBefore !== p.fin) hostStandings();
         return true;
       }
       function netReset(msg) {
@@ -5560,10 +5563,13 @@
               applyRoster(m.roster, m.ver, m.laps);
               if (m.raceId && m.raceId === net.raceId && (S.mode === 'count' || S.mode === 'play')) return;
               net.raceId = m.raceId || (net.raceId + 1);
-              const wait = clamp((m.wait || 800) - (net.rtt || 120) / 2, 250, 900);
+              net.goAt = m.goAt || (Date.now() + 5600);
+              net.standings = null;
+              const wait = clamp(net.goAt - 4790 - Date.now(), 0, 9000);
               setTimeout(() => { if (net.on) startGame(); }, wait);
             }
             else if (m.t === 'state') onState(m);
+            else if (m.t === 'standings') { net.standings = m.entries; if (S.mode === 'over') buildStandings('finish'); }
             else if (m.t === 'left') {
               delete net.players[m.slot]; delete net.seenSeq[m.slot];
               if (net.mesh[m.slot]) { try { net.mesh[m.slot].close(); } catch (e) { } delete net.mesh[m.slot]; }
@@ -5582,8 +5588,10 @@
         if (net.on && !net.host) { netMsg('Waiting for the host to start…'); el('go-sub').textContent = 'waiting for the host…'; return; }
         if (net.host) {
           net.raceId++;
-          sendAll({ t: 'start', roster: rosterData(), ver: net.ver, wait: 800, raceId: net.raceId, laps: net.laps });
-          setTimeout(() => { if (net.host) startGame(); }, 800);
+          net.goAt = Date.now() + 5600; /* one GO time for every device */
+          net.standings = null;
+          sendAll({ t: 'start', roster: rosterData(), ver: net.ver, goAt: net.goAt, raceId: net.raceId, laps: net.laps });
+          setTimeout(() => { if (net.host) startGame(); }, Math.max(0, net.goAt - 4790 - Date.now()));
           netMsg('Starting…');
           return;
         }
@@ -5598,6 +5606,7 @@
             net.conns[0].send({ t: 'ping', ts: performance.now() });
           return;
         }
+        if (net.host && S.mode === 'over' && (pingTick++ % 60 === 0)) hostStandings();
         const now = performance.now();
         const offVel = lastSentAt ? (G.off - lastSentOff) / Math.max(1, now - lastSentAt) * 1000 : 0;
         lastSentOff = G.off; lastSentAt = now;
@@ -5609,6 +5618,17 @@
           dead: S.mode === 'over', fin: S.mode === 'over' ? Math.round(G.fin) : 0
         });
       }, 33);
+      function hostStandings() {
+        if (!net.host || !net.on) return;
+        const mine = (G.lap - 1) * lapLen + G.a;
+        const entries = net.roster.map(slot => slot === net.slot
+          ? { slot, name: myName, prog: Math.round(mine), fin: S.mode === 'over' ? Math.round(G.fin) : 0, color: myColor }
+          : { slot, name: net.names[slot] || ('Player ' + (slot + 1)), prog: (net.players[slot] && net.players[slot].snaps.length) ? net.players[slot].snaps[net.players[slot].snaps.length - 1].prog : 0, fin: (net.players[slot] && net.players[slot].fin) || 0, color: net.colors[slot] ?? slot });
+        entries.sort((x, y) => (!!x.fin !== !!y.fin) ? (x.fin ? -1 : 1) : (x.fin && y.fin) ? x.fin - y.fin : y.prog - x.prog);
+        net.standings = entries;
+        sendAll({ t: 'standings', entries });
+        if (S.mode === 'over') buildStandings('finish');
+      }
       function placeCar(o, a, off, yaw) {
         const W = offToWorld(a, off);
         o.a = a; o.off = off; o.dispA = a; o.dispOff = off; o.dispYaw = yaw;
@@ -5669,7 +5689,8 @@
           o.m.group.visible = inRace && !(p && p.dead);
           nameTags[i].s.visible = o.m.group.visible;
           if (!inRace) return;
-          if (p && p.fin > 0) rank++;
+          const lastSnap = p && p.snaps.length ? p.snaps[p.snaps.length - 1] : null;
+          if ((p && p.fin > 0) || (lastSnap && lastSnap.prog > mine)) rank++; /* count each player once */
           if (!p || !p.snaps.length) { placeCar(o, 0, gridLane(i), 0); return; }
           if (now - p.snaps[p.snaps.length - 1].at > 3000) { o.m.group.visible = false; nameTags[i].s.visible = false; return; } /* stale player: hide ghost car */
           const snaps = p.snaps;
@@ -5700,10 +5721,9 @@
           o.m.group.position.set(W.x, W.y, W.z);
           o.m.group.rotation.y = yawOfTangent(o.dispA) + o.dispYaw;
           o.m.wheels.forEach(w => { w.g.rotation.x += s1.spd * dt * 2; });
-          if (s1.prog > mine) rank++;
           if (S.mode === 'play') resolveCarHit(dt, o.dispA, o.dispOff, s1.spd, false, i);
         });
-        return rank;
+        return Math.min(rank, Math.max(1, net.roster.length));
       }
 
       /* multiplayer leaderboard: live positions with names, F1 broadcast style */
@@ -5918,8 +5938,8 @@
             hudCache.pos = G.pos; hudCache.total = total;
             uPos.innerHTML = '<span class="br">[</span> P' + G.pos + ' <i>/ ' + total + '</i> <span class="br">]</span>';
           }
-          uTime.textContent = fmt(G.t);
-          uLapT.textContent = fmt(Math.max(0, G.t - G.lapStart));
+          uTime.textContent = fmt(G.raceStarted ? (Date.now() - G.raceT0) / 1000 : 0);
+          uLapT.textContent = fmt(G.raceStarted ? Math.max(0, (Date.now() - G.lapStartT0) / 1000) : 0);
           if (G.best !== hudCache.best) {
             hudCache.best = G.best;
             el('bestlap').textContent = G.best == null ? '--:--.-' : fmt(G.best);
@@ -5928,7 +5948,7 @@
         if (now - hudCache.mapT >= 50) { hudCache.mapT = now; drawMap(); }
       }
       function fmt(t) {
-        if (t == null) return '--';
+        if (t == null || !(t > 0)) return '--';
         const m = Math.floor(t / 60), s = t - m * 60;
         return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
       }
@@ -6033,7 +6053,7 @@
         showKey.position.set(7, 9, 6); showKey.target.position.set(0, 0.6, 0);
         showRim.position.set(-8, 3.5, -7);
         carG.position.y = baseY + 0.13;
-        carG.rotation.y = yawOfTangent(G.a) + 0.65 + now * 0.00042;  /* full slow rotation */
+        carG.rotation.y = yawOfTangent(G.a) + 0.65 + (S.mode === 'menu' ? now * 0.00042 : 0);  /* rotate in menu only, still after finish */
         carG.rotation.x = 0; carG.rotation.z = 0;
         /* live airflow ribbons ride with the car, dashes flow front->rear */
         airflow.group.visible = S.mode === 'menu';
@@ -6231,6 +6251,7 @@
         hideAllOv();
         const bestKeep = bestLapStored, hsKeep = highScoreStored;
         G = freshState(); bestLapStored = bestKeep; highScoreStored = hsKeep;
+        G.goAt = net.on && net.goAt ? net.goAt : Date.now() + 4790;
         S.mode = 'count'; G.countdown = 3.99; el('bigct').textContent = '3';
         el('ov-count').classList.remove('hidden');
         hud.classList.add('on'); if (isTouch) el('mc').classList.add('on');
@@ -6265,13 +6286,15 @@
       }
       function pauseGame() {
         if (S.mode !== 'play') return;
-        S.mode = 'pause';
+        S.mode = 'pause'; G.pauseT0 = Date.now();
         el('b-restart').hidden = net.on && !net.host;
         el('ov-pause').classList.remove('hidden');
         engineOff();
       }
       function resumeGame() {
         if (S.mode !== 'pause') return;
+        if (!net.on && G.pauseT0) { const shift = Date.now() - G.pauseT0; G.raceT0 += shift; G.lapStartT0 += shift; G.goAt += shift; }
+        G.pauseT0 = 0;
         S.mode = 'play';
         el('ov-pause').classList.add('hidden');
       }
@@ -6282,7 +6305,9 @@
         const box = el('standings');
         const mine = (G.lap - 1) * lapLen + G.a;
         let entries;
-        if (net.on) {
+        if (net.on && net.standings && net.standings.length) {
+          entries = net.standings.map(e => ({ name: e.name, prog: e.prog, fin: e.fin, me: e.slot === net.slot, color: e.color }));
+        } else if (net.on) {
           entries = net.roster.map(slot => slot === net.slot
             ? { name: myName, prog: mine, fin: reason === 'finish' ? G.fin : 0, me: true, color: myColor }
             : { name: net.names[slot] || ('Player ' + (slot + 1)), prog: (net.players[slot] && net.players[slot].snaps.length) ? net.players[slot].snaps[net.players[slot].snaps.length - 1].prog : 0, fin: (net.players[slot] && net.players[slot].fin) || 0, me: false, color: net.colors[slot] ?? slot });
@@ -6335,7 +6360,7 @@
         })(t0);
       }
       function gameOver(reason) {
-        S.mode = 'over'; pickups.forEach(p => p.s.visible = false); el('mc').classList.remove('on'); uNitroFx.classList.remove('on'); nitroParts.material.opacity = 0; smokeParts.material.opacity = 0; flameCone.material.opacity = 0; speedLines.mat.opacity = 0;
+        S.mode = 'over'; G.speed = 0; G.vyaw = 0; pickups.forEach(p => p.s.visible = false); el('mc').classList.remove('on'); uNitroFx.classList.remove('on'); nitroParts.material.opacity = 0; smokeParts.material.opacity = 0; flameCone.material.opacity = 0; speedLines.mat.opacity = 0;
         G.score = Math.floor(G.score);
         if (G.best != null && (bestLapStored == null || G.best < bestLapStored)) {
           bestLapStored = G.best;
@@ -6347,7 +6372,7 @@
         }
         let title = reason === 'hp' ? 'WRECKED' : 'RACE OVER', sub = reason === 'hp' ? 'bodywork destroyed' : 'too long off the track';
         if (reason === 'finish') {
-          G.fin = performance.now() - G.raceT0;
+          G.fin = Date.now() - G.raceT0;
           const ahead = net.on ? Object.values(net.players).filter(p => p.fin > 0 && p.fin < G.fin).length
             : opps.filter(o => o.prog > TOTAL_LAPS * lapLen).length;
           title = ahead ? 'FINISHED P' + (ahead + 1) : 'YOU WIN'; sub = 'race time ' + fmt(G.fin / 1000);
@@ -6381,6 +6406,7 @@
           fbContext = { result: title, mode: net.on ? 'multiplayer (' + net.roster.length + ' players)' : 'solo', laps: TOTAL_LAPS };
         }
         buildStandings(reason);
+        if (net.host) hostStandings();
         el('ov-go').classList.remove('hidden');
         engineOff();
       }
@@ -6544,7 +6570,7 @@
             }
           }
           if (G.countdown <= -0.8) {
-            S.mode = 'play'; G.raceStarted = true; G.raceT0 = performance.now();
+            S.mode = 'play'; G.raceStarted = true; G.raceT0 = G.goAt || Date.now(); G.lapStartT0 = G.raceT0;
             const LW = offToWorld(G.a, G.off);
             for (let i = 0; i < 14; i++) carDust.spawn(LW.x + rnd(-1, 1), LW.y + 0.25, LW.z + rnd(-2, 0), rnd(-3, 3), rnd(0.5, 3), rnd(-4, -1)); /* launch tyre smoke */
             el('ov-count').classList.add('hidden');
@@ -6659,16 +6685,18 @@
 
         /* lap crossing */
         const oldU = uAt(G.a), newU = uAt(newA);
-        if (newU < oldU && oldU > 0.9 && newU < 0.1) {
+        const totalProgNow = (G.lap - 1) * lapLen + newA;
+        if (newU < oldU && oldU > 0.9 && newU < 0.1 && (Date.now() - G.lapStartT0) > 20000 && (totalProgNow - G.lapStartProg) > lapLen * 0.6) {
           G.lap++;
-          G.lapTime = G.t - G.lapStart;
-          if (G.best == null || G.lapTime < G.best) {
+          G.lapStartProg = totalProgNow;
+          G.lapTime = (Date.now() - G.lapStartT0) / 1000;
+          if (G.lapTime > 20 && (G.best == null || G.lapTime < G.best)) {
             G.best = G.lapTime;
             showVx(uVxLap, 'LAP ' + fmt(G.lapTime) + ' BEST', 1600);
           } else {
             showVx(uVxLap, 'LAP ' + fmt(G.lapTime), 1600);
           }
-          G.lapStart = G.t;
+          G.lapStart = G.t; G.lapStartT0 = Date.now();
           sfxLap();
           G.score += 200;
         }
