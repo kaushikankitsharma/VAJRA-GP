@@ -446,7 +446,43 @@
       opacity: .35
     }
 
+    #leaderboard { position: absolute; top: 96px; right: 12px; width: 208px; z-index: 25; pointer-events: none }
+    #leaderboard[hidden] { display: none }
+    .lb-title { font-size: 11px; font-weight: 900; letter-spacing: 3px; color: #fff; background: linear-gradient(90deg, rgba(225, 6, 0, .95), rgba(225, 6, 0, .45)); padding: 5px 12px; transform: skewX(-8deg); margin-bottom: 4px }
+    .lb-rows { position: relative }
+    .lb-row { position: absolute; left: 0; right: 0; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: linear-gradient(90deg, rgba(10, 14, 22, .9), rgba(10, 14, 22, .6)); border-left: 3px solid rgba(255, 255, 255, .3); transform: skewX(-8deg); transition: top .45s cubic-bezier(.34, 1.3, .64, 1); color: #fff; backdrop-filter: blur(6px) }
+    .lb-row > * { transform: skewX(8deg) }
+    .lb-pos { font-size: 17px; font-weight: 900; font-style: italic; width: 24px; text-align: center; flex: none }
+    .lb-row.p1 .lb-pos { color: #fbbf24 }
+    .lb-chip { width: 10px; height: 18px; border-radius: 2px; flex: none }
+    .lb-name { flex: 1; font-size: 13px; font-weight: 800; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase }
+    .lb-gap { font-size: 11px; color: #9ca3af; font-weight: 700; flex: none }
+    .lb-row.me { background: linear-gradient(90deg, rgba(225, 6, 0, .95), rgba(225, 6, 0, .55)); border-left-color: #fff }
+    .lb-row.me .lb-gap { color: #fecaca }
+
+    #standings { margin: 14px auto 4px; max-width: 460px; text-align: left }
+    .fs-title { font-size: 13px; font-weight: 900; letter-spacing: 3px; color: #fff; margin-bottom: 8px }
+    .fs-row { display: flex; align-items: center; gap: 9px; padding: 7px 12px; margin-bottom: 4px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .09); color: #e5e7eb; animation: fsIn .55s cubic-bezier(.34, 1.3, .64, 1) both; position: relative; overflow: hidden }
+    .fs-row.p1 { background: linear-gradient(90deg, rgba(251, 191, 36, .38), rgba(251, 191, 36, .1)); border-color: rgba(251, 191, 36, .65) }
+    .fs-row.p2 { background: linear-gradient(90deg, rgba(203, 213, 225, .3), rgba(203, 213, 225, .07)); border-color: rgba(203, 213, 225, .5) }
+    .fs-row.p3 { background: linear-gradient(90deg, rgba(217, 119, 6, .32), rgba(217, 119, 6, .08)); border-color: rgba(217, 119, 6, .55) }
+    .fs-row.me { outline: 2px solid #e10600; outline-offset: -2px }
+    .fs-row.p1::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .45) 50%, transparent 65%); transform: translateX(-120%); animation: fsShine 1.6s ease .7s both }
+    @keyframes fsIn { from { opacity: 0; transform: translateX(-30px) scale(.96); filter: blur(6px) } to { opacity: 1; transform: none; filter: blur(0) } }
+    @keyframes fsShine { to { transform: translateX(120%) } }
+    .fs-pos { font-weight: 900; font-style: italic; width: 34px; flex: none; font-size: 15px }
+    .fs-row.p1 .fs-pos { color: #fbbf24 } .fs-row.p2 .fs-pos { color: #e2e8f0 } .fs-row.p3 .fs-pos { color: #f59e0b }
+    .fs-chip { width: 10px; height: 18px; border-radius: 2px; flex: none }
+    .fs-name { flex: 1; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px }
+    .fs-gap { color: #9ca3af; font-size: 12px; font-weight: 700; flex: none }
+    .fs-pts { color: #fbbf24; font-weight: 900; font-size: 13px; flex: none; min-width: 74px; text-align: right }
+    #confetti { position: fixed; inset: 0; z-index: 55; pointer-events: none }
+    @media (prefers-reduced-motion: reduce) { .fs-row, .fs-row.p1::after { animation: none } }
+
     @media (max-width:820px) {
+      #leaderboard { top: 92px; right: 8px; width: 160px }
+      .lb-row { height: 28px }
+      .lb-name { font-size: 11px }
       #map { left: 10px; top: 112px; bottom: auto; width: 104px; height: 104px; opacity: .92 }
       #sc { right: 8px; bottom: 208px; transform: scale(.7); transform-origin: bottom right }
       #nitrow { bottom: 126px; width: 42vw }
@@ -2908,6 +2944,7 @@
         <div class="pb"><span>Best:</span><b id="bestlap">--:--.-</b></div>
       </div>
       <div id="warn">OFF TRACK</div>
+      <div id="leaderboard" hidden><div class="lb-title">LEADERBOARD</div><div class="lb-rows" id="lb-rows"></div></div>
       <div id="sc">
         <svg id="tach" viewBox="0 0 200 200" aria-hidden="true"></svg>
         <div id="speed">0<small>&nbsp;KM/H</small></div>
@@ -3072,6 +3109,7 @@
         <button class="btn ghost" id="b-quit">MENU</button>
       </div>
     </div>
+    <canvas id="confetti" hidden></canvas>
     <div class="ov hidden" id="ov-go">
       <div class="card">
         <h2 id="go-title">WRECKED</h2>
@@ -3082,6 +3120,7 @@
           <div class="st"><small>BEST LAP</small><b id="r-best">--</b></div>
           <div class="st"><small>TOP SPEED</small><b id="r-top">0</b></div>
         </div>
+        <div id="standings"></div>
         <div class="fb" id="fb-box" hidden>
           <div class="fb-panel">
           <div class="fb-title">Rate your race</div>
@@ -4673,7 +4712,7 @@
         world.add(oc.group);
         opps.push({
           m: oc, a: lapLen * ((i + 1) / (OPPN + 1)), off: rnd(-0.3, 0.3),
-          spd: rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.55, phase: rnd(0, TAU),
+          spd: rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.615, phase: rnd(0, TAU),
           laps: Math.floor(rnd(0, OPP_LAPRND)), wob: rnd(0, TAU),
           dispA: null, dispOff: null, dispYaw: 0
         });
@@ -4755,7 +4794,7 @@
         g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
         const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
       })();
-      const nitroParts = makeParticles(NIT_PARTS, 0.42, 0x66eaff, .95, T.AdditiveBlending);
+      const nitroParts = makeParticles(NIT_PARTS, 0.3, 0x66eaff, .95, T.AdditiveBlending);
       nitroParts.material.map = softTex; nitroParts.material.alphaTest = 0.01;
       carG.add(nitroParts);
       const nitroPos = nitroParts.geometry.attributes.position.array;
@@ -4769,7 +4808,7 @@
       smokeParts.material.map = softTex; smokeParts.material.alphaTest = 0.01;
       carG.add(smokeParts);
       const smokePos = smokeParts.geometry.attributes.position.array;
-      const flameCone = new T.Mesh(new T.ConeGeometry(0.55, 5.2, 18, 1, true),
+      const flameCone = new T.Mesh(new T.ConeGeometry(0.3, 2.6, 18, 1, true),
         new T.MeshBasicMaterial({
           color: 0x38d8ff, transparent: true, opacity: 0,
           blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false
@@ -5666,6 +5705,51 @@
         });
         return rank;
       }
+
+      /* multiplayer leaderboard: live positions with names, F1 broadcast style */
+      const lbRows = new Map(); let lbLast = 0;
+      function updateLeaderboard() {
+        const now = performance.now();
+        if (now - lbLast < 200) return;
+        lbLast = now;
+        const box = el('leaderboard'), rowsEl = el('lb-rows');
+        if (!net.on || net.roster.length < 2 || (S.mode !== 'play' && S.mode !== 'count')) { box.hidden = true; return; }
+        box.hidden = false;
+        const mine = (G.lap - 1) * lapLen + G.a;
+        const entries = net.roster.map(slot => {
+          if (slot === net.slot) return { slot, name: myName, prog: mine, fin: 0, me: true };
+          const p = net.players[slot];
+          const last = p && p.snaps.length ? p.snaps[p.snaps.length - 1] : null;
+          return { slot, name: net.names[slot] || ('Player ' + (slot + 1)), prog: last ? last.prog : 0, fin: (p && p.fin) || 0, me: false };
+        }).sort((x, y) => {
+          if (!!x.fin !== !!y.fin) return x.fin ? -1 : 1;
+          if (x.fin && y.fin) return x.fin - y.fin;
+          return y.prog - x.prog;
+        });
+        const leaderProg = entries[0].prog;
+        const rowH = innerWidth <= 820 ? 32 : 36;
+        rowsEl.style.height = (entries.length * rowH) + 'px';
+        const seen = new Set();
+        entries.forEach((e, i) => {
+          seen.add(e.slot);
+          let row = lbRows.get(e.slot);
+          if (!row) {
+            row = document.createElement('div');
+            row.className = 'lb-row';
+            row.innerHTML = '<span class="lb-pos"></span><span class="lb-chip"></span><span class="lb-name"></span><span class="lb-gap"></span>';
+            lbRows.set(e.slot, row); rowsEl.appendChild(row);
+          }
+          row.style.top = (i * rowH) + 'px';
+          row.className = 'lb-row' + (i === 0 ? ' p1' : '') + (e.me ? ' me' : '');
+          row.children[0].textContent = i + 1;
+          const pal = palettes[clamp(net.colors[e.slot] ?? e.slot, 0, palettes.length - 1)];
+          row.children[1].style.background = '#' + pal.body.toString(16).padStart(6, '0');
+          row.children[2].textContent = e.name;
+          const diff = Math.max(0, leaderProg - e.prog);
+          row.children[3].textContent = e.fin ? 'FINISHED' : i === 0 ? 'LEADER' : diff >= lapLen ? '+' + Math.floor(diff / lapLen) + ' LAP' : '+' + Math.round(diff) + 'm';
+        });
+        for (const [slot, row] of lbRows) if (!seen.has(slot)) { row.remove(); lbRows.delete(slot); }
+      }
       addEventListener('pagehide', () => net.peer && net.peer.destroy());
       el('b-host').addEventListener('click', hostRoom);
       document.querySelectorAll('#room-laps-seg button').forEach(b => b.addEventListener('click', () => {
@@ -6156,7 +6240,7 @@
         podium.visible = false; airflow.group.visible = false; world.visible = true; lastGear = 1;
         opps.forEach((o, i) => {
           o.a = 14 * (i + 1); o.off = i % 2 ? 0.25 : -0.25; o.wob = 0; /* solo start grid */
-          o.spd = rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.55;
+          o.spd = rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.615;
           if (!net.on) { applyPalette(o.m, palettes[i + 1]); setNameTag(i, BOT_NAMES[i]); }
         });
         carDust.reset(); brakeDust.reset(); sparkDust.reset(); oppDusts.forEach(d => d.reset());
@@ -6192,6 +6276,64 @@
         el('ov-pause').classList.add('hidden');
       }
       let fbRating = 0, fbSent = false, fbContext = {};
+      const FS_POINTS = [2500, 1800, 1500, 1200, 1000, 800, 600, 400];
+      const trophySvg = c => '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + c + '" aria-hidden="true"><path d="M5 3h14v2h3v3a5 5 0 0 1-5 5h-.42A6 6 0 0 1 13 16.92V19h4v2H7v-2h4v-2.08A6 6 0 0 1 7.42 13H7a5 5 0 0 1-5-5V5h3V3zm0 4H4v1a3 3 0 0 0 3 3V7zm14 0v4a3 3 0 0 0 3-3V7h-3z"/></svg>';
+      function buildStandings(reason) {
+        const box = el('standings');
+        const mine = (G.lap - 1) * lapLen + G.a;
+        let entries;
+        if (net.on) {
+          entries = net.roster.map(slot => slot === net.slot
+            ? { name: myName, prog: mine, fin: reason === 'finish' ? G.fin : 0, me: true, color: myColor }
+            : { name: net.names[slot] || ('Player ' + (slot + 1)), prog: (net.players[slot] && net.players[slot].snaps.length) ? net.players[slot].snaps[net.players[slot].snaps.length - 1].prog : 0, fin: (net.players[slot] && net.players[slot].fin) || 0, me: false, color: net.colors[slot] ?? slot });
+        } else {
+          entries = [{ name: myName, prog: mine, fin: reason === 'finish' ? G.fin : 0, me: true, color: myColor }]
+            .concat(opps.map((o, i) => ({ name: BOT_NAMES[i] || ('BOT ' + (i + 1)), prog: o.prog, fin: o.prog > TOTAL_LAPS * lapLen ? 1 : 0, me: false, color: i + 1 })));
+        }
+        entries.sort((x, y) => (!!x.fin !== !!y.fin) ? (x.fin ? -1 : 1) : (x.fin && y.fin && x.fin > 1 && y.fin > 1) ? x.fin - y.fin : y.prog - x.prog);
+        const leaderProg = entries[0].prog;
+        const ord = i => ['1st', '2nd', '3rd'][i] || (i + 1) + 'th';
+        const trophies = ['#fbbf24', '#e2e8f0', '#f59e0b'];
+        box.innerHTML = '<div class="fs-title">FINAL STANDINGS</div>' + entries.map((e, i) => {
+          const pal = palettes[clamp(e.color, 0, palettes.length - 1)];
+          const diff = Math.max(0, leaderProg - e.prog);
+          const gapTxt = e.me && reason === 'finish' ? fmt(G.fin / 1000) : e.fin ? 'FINISHED' : i === 0 ? 'LEADER' : diff >= lapLen ? '+' + Math.floor(diff / lapLen) + ' LAP' : '+' + Math.round(diff) + 'm';
+          return '<div class="fs-row' + (i < 3 ? ' p' + (i + 1) : '') + (e.me ? ' me' : '') + '" style="animation-delay:' + (i * 90) + 'ms">'
+            + '<span class="fs-pos">' + ord(i) + '</span>'
+            + (i < 3 ? trophySvg(trophies[i]) : '<span style="width:18px;flex:none"></span>')
+            + '<span class="fs-chip" style="background:#' + pal.body.toString(16).padStart(6, '0') + '"></span>'
+            + '<span class="fs-name"></span>'
+            + '<span class="fs-gap">' + gapTxt + '</span>'
+            + '<span class="fs-pts">+' + (FS_POINTS[i] || 200).toLocaleString('en-IN') + ' PTS</span></div>';
+        }).join('');
+        box.querySelectorAll('.fs-name').forEach((n, i) => { n.textContent = entries[i].name + (entries[i].me ? ' (YOU)' : ''); });
+        const myPos = entries.findIndex(e => e.me);
+        if (reason === 'finish' && myPos < 3) confettiBurst();
+      }
+      function confettiBurst() {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const cv = el('confetti'), ctx = cv.getContext('2d');
+        cv.width = innerWidth; cv.height = innerHeight; cv.hidden = false;
+        const colors = ['#fbbf24', '#e10600', '#67e8f9', '#ffffff', '#4ade80'];
+        const parts = Array.from({ length: 160 }, () => ({
+          x: innerWidth / 2 + (Math.random() - .5) * innerWidth * .5, y: innerHeight * .32,
+          vx: (Math.random() - .5) * 13, vy: -Math.random() * 11 - 5,
+          s: Math.random() * 7 + 4, r: Math.random() * Math.PI, vr: (Math.random() - .5) * .35,
+          c: colors[Math.floor(Math.random() * colors.length)]
+        }));
+        const t0 = performance.now();
+        (function tick(now) {
+          const t = (now - t0) / 1000;
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          parts.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.vy += .32; p.vx *= .99; p.r += p.vr;
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+            ctx.globalAlpha = Math.max(0, 1 - t / 2.6); ctx.fillStyle = p.c;
+            ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore();
+          });
+          if (t < 2.6) requestAnimationFrame(tick); else { cv.hidden = true; ctx.clearRect(0, 0, cv.width, cv.height); }
+        })(t0);
+      }
       function gameOver(reason) {
         S.mode = 'over'; pickups.forEach(p => p.s.visible = false); el('mc').classList.remove('on'); uNitroFx.classList.remove('on'); nitroParts.material.opacity = 0; smokeParts.material.opacity = 0; flameCone.material.opacity = 0; speedLines.mat.opacity = 0;
         G.score = Math.floor(G.score);
@@ -6238,6 +6380,7 @@
           el('fb-send').disabled = false;
           fbContext = { result: title, mode: net.on ? 'multiplayer (' + net.roster.length + ' players)' : 'solo', laps: TOTAL_LAPS };
         }
+        buildStandings(reason);
         el('ov-go').classList.remove('hidden');
         engineOff();
       }
@@ -6606,9 +6749,11 @@
         /* opponents */
         let posRank = net.on ? updateRemote(dt) : 1;
         if (!net.on) opps.forEach((o, i) => {
-          const target = OPP_AVSPD * 0.55 + Math.sin(G.t * 0.3 + o.phase) * OPP_VAR * 0.3;
+          const botGap = o.prog - ((G.lap - 1) * lapLen + G.a);
+          const rubber = botGap > 300 ? 0.94 : botGap < -300 ? 1.05 : 1; /* keep the fight close */
+          const target = (OPP_AVSPD * 0.615 + Math.sin(G.t * 0.3 + o.phase) * OPP_VAR * 0.3) * rubber;
           const curv = curAt(o.a);
-          o.spd = lerp(o.spd, target * (1 - clamp(Math.abs(curv), 0, 1) * 0.35), dt * 0.5);
+          o.spd = lerp(o.spd, target * (1 - clamp(Math.abs(curv), 0, 1) * 0.2), dt * 0.8);
           const step = o.spd * dt / stretch(uAt(o.a));
           o.a = (o.a + step) % lapLen;
           o.wob += dt;
@@ -6656,31 +6801,31 @@
         if (window.__ferris) window.__ferris.rotation.z += dt * 0.12;
 
         /* exhaust flame: big cyan jet + smoke + sparks on nitro */
-        const flameOp = G.nitroOn ? 1 : (inp.thr ? 0.3 : 0.06);
+        const flameOp = G.nitroOn ? 0.75 : (inp.thr ? 0.22 : 0.05);
         nitroParts.material.opacity = lerp(nitroParts.material.opacity, flameOp, dt * 9);
         nitroParts.material.color.setHex(G.nitroOn ? 0x7df3ff : 0xff8844);
-        const jetLen = G.nitroOn ? 9.5 : 2.6, jetSpread = G.nitroOn ? 0.42 : 0.15;
+        const jetLen = G.nitroOn ? 3.2 : 1.4, jetSpread = G.nitroOn ? 0.16 : 0.08; /* natural short nitro flame */
         for (let i = 0; i < NIT_PARTS; i++) {
           const f = i / NIT_PARTS;
-          nitroPos[i * 3 + 2] = -1.7 - f * jetLen - Math.random() * 0.7 * (G.nitroOn ? 2.2 : 0.5);
+          nitroPos[i * 3 + 2] = -1.7 - f * jetLen - Math.random() * 0.35 * (G.nitroOn ? 1 : 0.5);
           nitroPos[i * 3] = Math.sin(i * 7.7 + G.t * 26) * jetSpread * (0.4 + f * 2.2);
           nitroPos[i * 3 + 1] = 0.55 + Math.cos(i * 5.3 + G.t * 22) * jetSpread * 0.8 * (0.4 + f * 2.2);
         }
         nitroParts.geometry.attributes.position.needsUpdate = true;
-        smokeParts.material.opacity = lerp(smokeParts.material.opacity, G.nitroOn ? 0.26 : 0.04, dt * 5);
+        smokeParts.material.opacity = lerp(smokeParts.material.opacity, G.nitroOn ? 0.14 : 0.03, dt * 5);
         for (let i = 0; i < SMOKE_N; i++) {
           const f = i / SMOKE_N;
-          smokePos[i * 3 + 2] = -2.4 - f * (G.nitroOn ? 11 : 4) - Math.random() * 0.5;
+          smokePos[i * 3 + 2] = -2.4 - f * (G.nitroOn ? 5 : 3) - Math.random() * 0.5;
           smokePos[i * 3] = Math.sin(i * 3.1 + G.t * 7) * (0.25 + f * 1.5);
           smokePos[i * 3 + 1] = 0.6 + f * 1.6 + Math.cos(i * 4.7 + G.t * 6) * 0.22;
         }
         smokeParts.geometry.attributes.position.needsUpdate = true;
         flameCone.material.opacity = lerp(flameCone.material.opacity,
-          G.nitroOn ? 0.34 + Math.random() * 0.14 : 0, dt * 12);
-        const fc = G.nitroOn ? 1 + G.boost * 0.55 + Math.random() * 0.12 : 0.4;
+          G.nitroOn ? 0.22 + Math.random() * 0.08 : 0, dt * 12);
+        const fc = G.nitroOn ? 0.85 + G.boost * 0.3 + Math.random() * 0.08 : 0.35;
         flameCone.scale.set(fc, fc, fc);
-        flameCone.position.z = -1.7 - 2.6 * fc;
-        if (G.nitroOn && Math.random() < 0.75) {
+        flameCone.position.z = -1.7 - 1.3 * fc;
+        if (G.nitroOn && Math.random() < 0.35) {
           const W2 = offToWorld(G.a, G.off);
           sparkDust.spawn(W2.x + rnd(-0.5, 0.5), W2.y + 0.5, W2.z + rnd(-0.5, 0.5),
             rnd(-4, 4), rnd(0, 3), rnd(-4, 4));
