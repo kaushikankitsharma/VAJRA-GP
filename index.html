@@ -4908,7 +4908,7 @@
         const onTrack = Math.random() < 0.4;
         const offSide = (Math.random() < 0.5 ? -1 : 1) * (onTrack ? rnd(0.75, 1.05) : rnd(1.5, 3.1));
         const hit = offToWorld(G.a + rnd(130, 430), offSide);
-        const topY = hit.y + rnd(88, 122);
+        const topY = hit.y + rnd(165, 225); /* bolts fall from high in the clouds */
         let x = hit.x + rnd(-26, 26), z = hit.z + rnd(-26, 26);
         const pts = [];
         for (let i = 0; i <= BOLT_SEG; i++) {
@@ -4948,11 +4948,11 @@
       }
       function updateBolts(dt) {
         boltTimer -= dt;
-        if (boltTimer <= 0) {
+        if (boltTimer <= 0 && skyIdx === 3) { /* thunder only in the cloudy season */
           strikeBolt();
           if (Math.random() < 0.7) setTimeout(strikeBolt, rnd(80, 220));
           if (Math.random() < 0.35) setTimeout(strikeBolt, rnd(260, 480));
-          boltTimer = rnd(0.8, 2.4);
+          boltTimer = skyIdx === 3 ? rnd(0.8, 2.4) : 0.6;
         }
         for (const b of bolts) {
           if (b.life > 0) {
@@ -4972,6 +4972,346 @@
           }
         }
         boltLight.intensity = Math.max(0, boltLight.intensity - dt * 30000);
+      }
+
+      /* random sky events: two planes collide once after the storm season,
+         hot-air balloons drift by, fireworks burst in the night season */
+      function makePlane(color) {
+        const g = new T.Group();
+        const bodyMat = new T.MeshStandardMaterial({ color, roughness: .35, metalness: .55 });
+        const darkMat = new T.MeshStandardMaterial({ color: 0x1c222c, roughness: .5, metalness: .6 });
+        const fus = new T.Mesh(new T.CylinderGeometry(1.5, 1.1, 17, 12), bodyMat);
+        fus.rotation.z = HPI; g.add(fus);
+        const nose = new T.Mesh(new T.ConeGeometry(1.5, 4.2, 12), bodyMat);
+        nose.rotation.z = -HPI; nose.position.x = 10.4; g.add(nose);
+        const wing = new T.Mesh(new T.BoxGeometry(3.4, 0.28, 21), darkMat);
+        wing.position.x = 0.6; g.add(wing);
+        const tail = new T.Mesh(new T.BoxGeometry(2.2, 0.24, 8.5), darkMat);
+        tail.position.x = -8.2; g.add(tail);
+        const fin = new T.Mesh(new T.BoxGeometry(2.4, 3.6, 0.26), bodyMat);
+        fin.position.set(-8.2, 1.9, 0); g.add(fin);
+        for (const ez of [-5.6, 5.6]) {
+          const eng = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 3.6, 10), darkMat);
+          eng.rotation.z = HPI; eng.position.set(1.4, -1.15, ez); g.add(eng);
+        }
+        g.visible = false; scene.add(g);
+        return g;
+      }
+      const planeA = makePlane(0xe8edf2), planeB = makePlane(0xc8102e);
+      const fireC = cnv(128, 128), fx2 = fireC.getContext('2d');
+      const fg = fx2.createRadialGradient(64, 64, 2, 64, 64, 64);
+      fg.addColorStop(0, 'rgba(255,255,240,1)'); fg.addColorStop(0.3, 'rgba(255,180,60,.9)');
+      fg.addColorStop(0.65, 'rgba(230,70,20,.45)'); fg.addColorStop(1, 'rgba(160,30,10,0)');
+      fx2.fillStyle = fg; fx2.fillRect(0, 0, 128, 128);
+      const fireTex = new T.CanvasTexture(fireC);
+      const explosion = new T.Sprite(new T.SpriteMaterial({ map: fireTex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+      explosion.visible = false; scene.add(explosion);
+      const smokePuffs = [];
+      for (let i = 0; i < 26; i++) {
+        const sp = new T.Sprite(new T.SpriteMaterial({ map: fireTex, color: 0x555c66, transparent: true, opacity: 0, depthWrite: false }));
+        sp.visible = false; scene.add(sp);
+        smokePuffs.push({ sp, life: 0, vx: 0, vy: 0, vz: 0 });
+      }
+      let planeEvent = { stage: 'idle', t: 0, done: false, cx: 0, cy: 0, cz: 0, dirX: 1, dirZ: 0 };
+      function startPlaneCrash() {
+        if (planeEvent.done || planeEvent.stage !== 'idle') return;
+        const C = offToWorld(G.a + 520, 0);
+        planeEvent = { stage: 'approach', t: 0, done: true, cx: C.x, cy: C.y + 128, cz: C.z, dirX: 0, dirZ: 0 };
+        const ang = Math.atan2(C.z, C.x) + HPI;
+        planeEvent.dirX = Math.cos(ang); planeEvent.dirZ = Math.sin(ang);
+        planeA.visible = planeB.visible = true;
+        showVx(uVxB, 'AIRSHOW INCOMING', 1600);
+      }
+      function spawnSmoke(x, y, z, big) {
+        const p = smokePuffs.find(q => q.life <= 0); if (!p) return;
+        p.life = rnd(1.6, 2.8); p.sp.visible = true;
+        p.sp.position.set(x + rnd(-2, 2), y + rnd(-2, 2), z + rnd(-2, 2));
+        p.vx = rnd(-3, 3); p.vy = rnd(1, 4); p.vz = rnd(-3, 3);
+        const sc = big ? rnd(13, 20) : rnd(6, 10);
+        p.sp.scale.set(sc, sc, 1); p.sp.material.opacity = 0.5;
+      }
+      function updatePlaneCrash(dt) {
+        const ev = planeEvent;
+        if (ev.stage === 'approach') {
+          ev.t += dt;
+          const d = Math.max(0, 430 - ev.t * 96);
+          planeA.position.set(ev.cx - ev.dirX * d, ev.cy + Math.sin(ev.t * 2) * 2, ev.cz - ev.dirZ * d);
+          planeB.position.set(ev.cx + ev.dirX * d, ev.cy - Math.sin(ev.t * 2) * 2, ev.cz + ev.dirZ * d);
+          planeA.rotation.set(0, Math.atan2(-ev.dirZ, ev.dirX), 0.12);
+          planeB.rotation.set(0, Math.atan2(ev.dirZ, -ev.dirX), -0.12);
+          if (d <= 14) {
+            ev.stage = 'explode'; ev.t = 0;
+            explosion.position.set(ev.cx, ev.cy, ev.cz);
+            explosion.visible = true; explosion.material.opacity = 1;
+            explosion.scale.set(16, 16, 1);
+            boltLight.position.set(ev.cx, ev.cy, ev.cz); boltLight.intensity = 9000;
+            for (let s = 0; s < 30; s++) { try { sparkDust.spawn(ev.cx, ev.cy, ev.cz, rnd(-24, 24), rnd(-8, 20), rnd(-24, 24)); } catch (e) { } }
+            for (let s = 0; s < 12; s++) spawnSmoke(ev.cx, ev.cy, ev.cz, true);
+            if (typeof sfxThunder === 'function') sfxThunder(0.05);
+            G.shake = Math.max(G.shake, 0.55);
+          }
+        } else if (ev.stage === 'explode') {
+          ev.t += dt;
+          const sc = 16 + ev.t * 95;
+          explosion.scale.set(sc, sc, 1);
+          explosion.material.opacity = Math.max(0, 1 - ev.t * 1.15);
+          planeA.position.x -= ev.dirX * dt * 34; planeA.position.z -= ev.dirZ * dt * 34;
+          planeB.position.x += ev.dirX * dt * 34; planeB.position.z += ev.dirZ * dt * 34;
+          planeA.position.y -= dt * (14 + ev.t * 30); planeB.position.y -= dt * (12 + ev.t * 27);
+          planeA.rotation.z += dt * 2.6; planeA.rotation.x += dt * 1.4;
+          planeB.rotation.z -= dt * 2.2; planeB.rotation.x -= dt * 1.7;
+          if (Math.random() < 0.85) { spawnSmoke(planeA.position.x, planeA.position.y, planeA.position.z, false); spawnSmoke(planeB.position.x, planeB.position.y, planeB.position.z, false); }
+          if (ev.t > 1) explosion.visible = false;
+          if (planeA.position.y < 4 && planeB.position.y < 4) {
+            ev.stage = 'idle';
+            planeA.visible = planeB.visible = false;
+          }
+        }
+        for (const p of smokePuffs) {
+          if (p.life > 0) {
+            p.life -= dt;
+            p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt; p.sp.position.z += p.vz * dt;
+            const sc = p.sp.scale.x + dt * 7; p.sp.scale.set(sc, sc, 1);
+            p.sp.material.opacity = Math.max(0, Math.min(0.5, p.life * 0.3));
+            if (p.life <= 0) p.sp.visible = false;
+          }
+        }
+      }
+      /* hot-air balloons drifting around the circuit */
+      const balloons = [];
+      for (const [col, rad, hgt, spd] of [[0xe10600, 760, 118, 0.008], [0x2563eb, 880, 142, -0.006], [0xf59e0b, 660, 96, 0.011]]) {
+        const g = new T.Group();
+        const env = new T.Mesh(new T.SphereGeometry(9, 18, 14), new T.MeshStandardMaterial({ color: col, roughness: .55 }));
+        env.scale.y = 1.18; g.add(env);
+        const stripe = new T.Mesh(new T.SphereGeometry(9.06, 18, 14), new T.MeshStandardMaterial({ color: 0xf5f7fa, roughness: .55 }));
+        stripe.scale.set(0.42, 1.19, 1.01); g.add(stripe);
+        const basket = new T.Mesh(new T.BoxGeometry(3.2, 2.6, 3.2), new T.MeshStandardMaterial({ color: 0x7a5230, roughness: .8 }));
+        basket.position.y = -13.5; g.add(basket);
+        scene.add(g);
+        balloons.push({ g, rad, hgt, spd, ang: Math.random() * TAU });
+      }
+      function updateBalloons(dt) {
+        for (const b of balloons) {
+          b.ang += dt * b.spd;
+          b.g.position.set(Math.cos(b.ang) * b.rad, b.hgt + Math.sin(G.t * 0.4 + b.rad) * 3, Math.sin(b.ang) * b.rad);
+        }
+      }
+      /* fireworks in the night season */
+      const FW_N = 150;
+      const fwGeo = new T.BufferGeometry();
+      const fwPos = new Float32Array(FW_N * 3), fwVel = new Float32Array(FW_N * 3);
+      fwGeo.setAttribute('position', new T.BufferAttribute(fwPos, 3));
+      const fwMat = new T.PointsMaterial({ size: 2.6, color: 0xffd166, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
+      const fwPts = new T.Points(fwGeo, fwMat); fwPts.frustumCulled = false; fwPts.visible = false; scene.add(fwPts);
+      let fwTimer = 3, fwLife = 0;
+      function updateFireworks(dt) {
+        if (skyIdx === 2) {
+          fwTimer -= dt;
+          if (fwTimer <= 0 && fwLife <= 0) {
+            const C = offToWorld(G.a + rnd(260, 620), rnd(-2.4, 2.4));
+            const cy = C.y + rnd(105, 150);
+            fwMat.color.setHex([0xffd166, 0xff5a7a, 0x6ee7ff, 0xa7f36e, 0xc792ff][Math.floor(Math.random() * 5)]);
+            for (let i = 0; i < FW_N; i++) {
+              fwPos[i * 3] = C.x; fwPos[i * 3 + 1] = cy; fwPos[i * 3 + 2] = C.z;
+              const th = Math.random() * TAU, ph = Math.acos(rnd(-1, 1)), sp = rnd(16, 34);
+              fwVel[i * 3] = Math.sin(ph) * Math.cos(th) * sp;
+              fwVel[i * 3 + 1] = Math.cos(ph) * sp;
+              fwVel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * sp;
+            }
+            fwLife = 1.9; fwPts.visible = true; fwTimer = rnd(3.5, 7.5);
+            if (typeof sfxThunder === 'function') sfxThunder(rnd(0.5, 1.1));
+          }
+        }
+        if (fwLife > 0) {
+          fwLife -= dt;
+          for (let i = 0; i < FW_N; i++) {
+            fwVel[i * 3 + 1] -= dt * 13;
+            fwPos[i * 3] += fwVel[i * 3] * dt; fwPos[i * 3 + 1] += fwVel[i * 3 + 1] * dt; fwPos[i * 3 + 2] += fwVel[i * 3 + 2] * dt;
+          }
+          fwGeo.attributes.position.needsUpdate = true;
+          fwMat.opacity = clamp(fwLife / 1.4, 0, 1);
+          if (fwLife <= 0) fwPts.visible = false;
+        }
+      }
+
+      /* UNIQUE RACERS beyond the fence: a lion with a fire mane trail, a panda
+         in a bamboo-energy bubble, and a silver cosmic surfer on his board.
+         They race alongside the player, sometimes ahead, sometimes behind. */
+      function legMesh(mat, len, rad) {
+        const pivot = new T.Group();
+        const leg = new T.Mesh(new T.CylinderGeometry(rad, rad * 0.75, len, 8), mat);
+        leg.position.y = -len / 2; pivot.add(leg);
+        const paw = new T.Mesh(new T.SphereGeometry(rad * 1.25, 8, 8), mat);
+        paw.position.y = -len; pivot.add(paw);
+        return pivot;
+      }
+      function makeLion() {
+        const g = new T.Group();
+        const fur = new T.MeshStandardMaterial({ color: 0xc98d3e, roughness: .85 });
+        const dark = new T.MeshStandardMaterial({ color: 0x7a4a16, roughness: .95 });
+        const body = new T.Mesh(new T.CapsuleGeometry(0.62, 1.7, 6, 12), fur);
+        body.rotation.z = HPI; body.position.y = 1.25; g.add(body);
+        const chest = new T.Mesh(new T.SphereGeometry(0.72, 14, 12), fur);
+        chest.position.set(1.05, 1.35, 0); g.add(chest);
+        const mane = new T.Mesh(new T.SphereGeometry(0.98, 14, 12), dark);
+        mane.position.set(1.55, 1.62, 0); mane.scale.set(0.82, 1, 1); g.add(mane);
+        for (let mi = 0; mi < 14; mi++) { /* layered mane spikes */
+          const ma = (mi / 14) * TAU;
+          const spike = new T.Mesh(new T.ConeGeometry(0.24, 0.85, 7), mi % 2 ? dark : new T.MeshStandardMaterial({ color: 0x9a5f1e, roughness: .95 }));
+          spike.position.set(1.5, 1.62 + Math.sin(ma) * 0.92, Math.cos(ma) * 0.92);
+          spike.rotation.x = -ma + HPI; spike.rotation.z = 0.35;
+          g.add(spike);
+        }
+        const belly = new T.Mesh(new T.CapsuleGeometry(0.5, 1.5, 6, 12), new T.MeshStandardMaterial({ color: 0xe0aa5e, roughness: .9 }));
+        belly.rotation.z = HPI; belly.position.set(-0.1, 1.02, 0); g.add(belly);
+        for (const hz of [-0.46, 0.46]) { /* muscular haunches + shoulders */
+          const haunch = new T.Mesh(new T.SphereGeometry(0.55, 12, 10), fur);
+          haunch.position.set(-1.05, 1.32, hz); haunch.scale.set(1.15, 1, 0.72); g.add(haunch);
+          const shoulder = new T.Mesh(new T.SphereGeometry(0.5, 12, 10), fur);
+          shoulder.position.set(1.02, 1.38, hz); shoulder.scale.set(1.1, 1, 0.7); g.add(shoulder);
+        }
+        const face = new T.Mesh(new T.SphereGeometry(0.52, 14, 12), fur);
+        face.position.set(2.05, 1.58, 0); g.add(face);
+        const muzzle = new T.Mesh(new T.BoxGeometry(0.5, 0.34, 0.44), new T.MeshStandardMaterial({ color: 0xe8c890, roughness: .9 }));
+        muzzle.position.set(2.48, 1.42, 0); g.add(muzzle);
+        const jaw = new T.Mesh(new T.BoxGeometry(0.44, 0.16, 0.38), new T.MeshStandardMaterial({ color: 0xd9b478, roughness: .9 }));
+        jaw.position.set(2.44, 1.2, 0); g.add(jaw);
+        const nose = new T.Mesh(new T.BoxGeometry(0.16, 0.13, 0.26), new T.MeshStandardMaterial({ color: 0x4a2418, roughness: .6 }));
+        nose.position.set(2.72, 1.56, 0); g.add(nose);
+        for (const fz of [-0.13, 0.13]) { /* fangs */
+          const fang = new T.Mesh(new T.ConeGeometry(0.045, 0.2, 6), new T.MeshStandardMaterial({ color: 0xfff6e0, roughness: .3 }));
+          fang.position.set(2.62, 1.26, fz); fang.rotation.x = Math.PI; g.add(fang);
+        }
+        for (const ez of [-0.34, 0.34]) {
+          const ear = new T.Mesh(new T.SphereGeometry(0.17, 8, 8), dark);
+          ear.position.set(1.72, 2.18, ez); g.add(ear);
+          const eye = new T.Mesh(new T.SphereGeometry(0.075, 8, 8), new T.MeshBasicMaterial({ color: 0xffb020 }));
+          eye.position.set(2.42, 1.72, ez * 0.72); g.add(eye);
+        }
+        const legs = [];
+        for (const [lx, lz] of [[1.05, -0.42], [1.05, 0.42], [-1.05, -0.42], [-1.05, 0.42]]) {
+          const leg = legMesh(fur, 1.15, 0.17);
+          leg.position.set(lx, 1.15, lz); g.add(leg); legs.push(leg);
+        }
+        const tail = new T.Mesh(new T.CylinderGeometry(0.07, 0.05, 1.5, 8), fur);
+        tail.position.set(-1.95, 1.55, 0); tail.rotation.z = 0.85; g.add(tail);
+        const tuft = new T.Mesh(new T.SphereGeometry(0.2, 8, 8), dark);
+        tuft.position.set(-2.55, 2.05, 0); g.add(tuft);
+        scene.add(g);
+        return { g, legs, mane };
+      }
+      function makePanda() {
+        const g = new T.Group();
+        const white = new T.MeshStandardMaterial({ color: 0xf4f6f8, roughness: .9 });
+        const black = new T.MeshStandardMaterial({ color: 0x171a1f, roughness: .9 });
+        const body = new T.Mesh(new T.CapsuleGeometry(0.78, 1.25, 6, 14), white);
+        body.rotation.z = HPI; body.position.y = 1.15; g.add(body);
+        const head = new T.Mesh(new T.SphereGeometry(0.62, 16, 14), white);
+        head.position.set(1.55, 1.5, 0); g.add(head);
+        for (const ez of [-0.42, 0.42]) {
+          const ear = new T.Mesh(new T.SphereGeometry(0.24, 10, 10), black);
+          ear.position.set(1.38, 2.05, ez); g.add(ear);
+          const patch = new T.Mesh(new T.SphereGeometry(0.17, 10, 10), black);
+          patch.position.set(2.02, 1.66, ez * 0.62); patch.scale.set(0.55, 1, 0.8); g.add(patch);
+          const eye = new T.Mesh(new T.SphereGeometry(0.06, 8, 8), new T.MeshBasicMaterial({ color: 0xffffff }));
+          eye.position.set(2.12, 1.68, ez * 0.6); g.add(eye);
+        }
+        const nose = new T.Mesh(new T.SphereGeometry(0.11, 8, 8), black);
+        nose.position.set(2.14, 1.42, 0); g.add(nose);
+        const legs = [];
+        for (const [lx, lz] of [[0.95, -0.5], [0.95, 0.5], [-0.95, -0.5], [-0.95, 0.5]]) {
+          const leg = legMesh(black, 0.95, 0.24);
+          leg.position.set(lx, 0.95, lz); g.add(leg); legs.push(leg);
+        }
+        const bubble = new T.Mesh(new T.SphereGeometry(2.35, 20, 16),
+          new T.MeshBasicMaterial({ color: 0x7ee787, transparent: true, opacity: 0.13, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+        bubble.position.set(0.2, 1.35, 0); g.add(bubble);
+        scene.add(g);
+        return { g, legs, bubble };
+      }
+      function makeSurfer() {
+        const g = new T.Group();
+        const silver = new T.MeshStandardMaterial({ color: 0xd7dde6, roughness: .14, metalness: 1 });
+        const board = new T.Mesh(new T.CapsuleGeometry(0.42, 2.6, 6, 12), silver);
+        board.rotation.z = HPI; board.scale.set(1, 1, 0.32); board.position.y = 0.32; g.add(board);
+        const hips = new T.Mesh(new T.SphereGeometry(0.34, 12, 10), silver);
+        hips.position.set(-0.25, 1.18, 0); g.add(hips);
+        const torso = new T.Mesh(new T.CapsuleGeometry(0.3, 0.72, 6, 12), silver);
+        torso.position.set(0.08, 1.72, 0); torso.rotation.z = -0.5; g.add(torso);
+        const head = new T.Mesh(new T.SphereGeometry(0.27, 14, 12), silver);
+        head.position.set(0.52, 2.32, 0); g.add(head);
+        for (const ez of [-0.1, 0.1]) {
+          const eye = new T.Mesh(new T.SphereGeometry(0.045, 8, 8), new T.MeshBasicMaterial({ color: 0xbfe9ff }));
+          eye.position.set(0.76, 2.38, ez); g.add(eye);
+        }
+        const limbs = [];
+        for (const [sx, sy, sz, rz] of [[0.3, 1.95, -0.42, 0.9], [0.3, 1.95, 0.42, 0.55], [-0.25, 1.15, -0.3, -0.7], [-0.25, 1.15, 0.3, 0.35]]) {
+          const limb = legMesh(silver, 0.92, 0.13);
+          limb.position.set(sx, sy, sz); limb.rotation.z = rz; g.add(limb); limbs.push(limb);
+        }
+        scene.add(g);
+        return { g, limbs };
+      }
+      const lionL = makeLion(), lionR = makeLion();
+      const racers = [
+        { obj: lionL, off: -1.48, lead: 30, mode: 'match', modeT: 5, speed: 0 },
+        { obj: lionR, off: 1.48, lead: -22, mode: 'sprint', modeT: 4, speed: 0 }
+      ];
+      function updateRacers(dt) {
+        for (const r of racers) {
+          r.modeT -= dt;
+          if (r.modeT <= 0) {
+            const modes = ['sprint', 'match', 'jog', 'stop', 'match', 'sprint'];
+            r.mode = modes[Math.floor(Math.random() * modes.length)];
+            r.modeT = r.mode === 'stop' ? rnd(2.2, 4) : rnd(4, 9);
+          }
+          const target = r.mode === 'stop' ? 0
+            : r.mode === 'jog' ? G.speed * 0.72
+            : r.mode === 'sprint' ? G.speed * 1.28 + 16
+            : G.speed;
+          r.speed = lerp(r.speed, target, 1 - Math.exp(-dt * (r.mode === 'stop' ? 2.6 : 1.1)));
+          r.lead += (r.speed - G.speed) * dt;
+          if (r.lead > 230) { r.lead = 230; r.mode = 'stop'; r.modeT = rnd(2.5, 4.5); }
+          if (r.lead < -190) { r.lead = -190; r.mode = 'sprint'; r.modeT = rnd(5, 8); }
+          const a = G.a + r.lead;
+          const W = offToWorld(a, r.off);
+          const gallop = G.t * (4 + r.speed * 0.11);
+          const running = r.speed > 4;
+          const bob = running ? Math.abs(Math.sin(gallop)) * 0.36 : Math.sin(G.t * 1.8) * 0.03;
+          r.obj.g.position.set(W.x, W.y + bob, W.z);
+          r.obj.g.rotation.y = yawOfTangent(a) - HPI;
+          r.obj.g.rotation.z = running ? Math.sin(gallop) * 0.055 : 0;
+          r.obj.legs.forEach((leg, i) => {
+            leg.rotation.z = running ? Math.sin(gallop + (i % 2) * Math.PI + (i > 1 ? 0.75 : 0)) * 0.82 : lerp(leg.rotation.z, 0, dt * 6);
+          });
+          r.obj.mane.material.emissive = new T.Color(0x903c00);
+          r.obj.mane.material.emissiveIntensity = 0.5 + Math.sin(G.t * 9 + r.off) * 0.3;
+          if (running && Math.random() < 0.8) { try { sparkDust.spawn(W.x + rnd(-1.8, 0.2), W.y + rnd(0.5, 2.1), W.z + rnd(-0.7, 0.7), rnd(-8, -2), rnd(1, 5), rnd(-2, 2)); } catch (e) { } }
+          if (running && Math.random() < 0.5) { try { carDust.spawn(W.x + rnd(-1.6, 0.6), W.y + 0.25, W.z + rnd(-0.6, 0.6), rnd(-5, -1), rnd(0.6, 2.6), rnd(-1.6, 1.6)); } catch (e) { } }
+        }
+      }
+      function updateCrowd() { } /* crowd removed, normal track */
+      /* random plane flybys across the sky all race long */
+      const flyPlanes = [makePlane(0x3b82f6), makePlane(0xf59e0b)];
+      let flyTimer = 9, flyState = null;
+      function updateFlybys(dt) {
+        if (!flyState) {
+          flyTimer -= dt;
+          if (flyTimer <= 0) {
+            const C = offToWorld(G.a + rnd(420, 700), rnd(-1.5, 1.5));
+            const ang = Math.random() * TAU;
+            flyState = { t: 0, cx: C.x, cy: C.y + rnd(105, 165), cz: C.z, dx: Math.cos(ang), dz: Math.sin(ang), plane: flyPlanes[Math.floor(Math.random() * 2)] };
+            flyState.plane.visible = true;
+          }
+          return;
+        }
+        const f = flyState;
+        f.t += dt;
+        const d = -620 + f.t * 175;
+        f.plane.position.set(f.cx + f.dx * d, f.cy + Math.sin(f.t * 1.6) * 3, f.cz + f.dz * d);
+        f.plane.rotation.set(0, Math.atan2(-f.dz, f.dx), Math.sin(f.t * 1.3) * 0.14);
+        if (Math.random() < 0.6) spawnSmoke(f.plane.position.x - f.dx * 9, f.plane.position.y, f.plane.position.z - f.dz * 9, false);
+        if (d > 640) { f.plane.visible = false; flyState = null; flyTimer = rnd(16, 34); }
       }
 
       /* dust puffs */
@@ -5232,19 +5572,46 @@
       function sfxThunder(delay) {
         if (!audioOK || !noiseBuf) return;
         const t = AC.currentTime + (delay || 0.3);
+        const deep = Math.random(); /* 0 = sharp nearby crack, 1 = deep distant rumble */
+        const dur = 1.3 + deep * 2.1 + Math.random() * 0.7;
         const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+        s.playbackRate.value = 0.7 + Math.random() * 0.7;
         const lp = AC.createBiquadFilter(); lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(520, t); lp.frequency.exponentialRampToValueAtTime(55, t + 1.9);
+        lp.frequency.setValueAtTime(680 - deep * 420 + Math.random() * 160, t);
+        lp.frequency.exponentialRampToValueAtTime(42 + Math.random() * 30, t + dur * 0.85);
         const gn = AC.createGain();
         gn.gain.setValueAtTime(0.001, t);
-        gn.gain.exponentialRampToValueAtTime(0.85, t + 0.045);
-        gn.gain.exponentialRampToValueAtTime(0.001, t + 2.3);
-        s.connect(lp); lp.connect(gn); gn.connect(master); s.start(t); s.stop(t + 2.4);
-        const cs = AC.createBufferSource(); cs.buffer = noiseBuf;
-        const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
-        const cg = AC.createGain();
-        cg.gain.setValueAtTime(0.55, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        cs.connect(hp); hp.connect(cg); cg.connect(master); cs.start(t, Math.random() * 0.5); cs.stop(t + 0.18);
+        gn.gain.exponentialRampToValueAtTime(0.55 + Math.random() * 0.45, t + 0.03 + deep * 0.14);
+        gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        s.connect(lp); lp.connect(gn); gn.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.1);
+        if (deep < 0.75) { /* sharp crack on nearer strikes */
+          const cs = AC.createBufferSource(); cs.buffer = noiseBuf;
+          cs.playbackRate.value = 1.1 + Math.random() * 0.9;
+          const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 650 + Math.random() * 1400;
+          const cg = AC.createGain();
+          cg.gain.setValueAtTime(0.3 + Math.random() * 0.45, t);
+          cg.gain.exponentialRampToValueAtTime(0.001, t + 0.07 + Math.random() * 0.16);
+          cs.connect(hp); hp.connect(cg); cg.connect(master); cs.start(t, Math.random() * 0.5); cs.stop(t + 0.3);
+        }
+        const sub = AC.createOscillator(), sg = AC.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(58 + Math.random() * 26, t);
+        sub.frequency.exponentialRampToValueAtTime(30, t + 0.9);
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.exponentialRampToValueAtTime(0.34 + Math.random() * 0.26, t + 0.05);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + 1.1 + Math.random() * 0.8);
+        sub.connect(sg); sg.connect(master); sub.start(t); sub.stop(t + 2);
+        if (Math.random() < 0.55) { /* rolling echo */
+          const es = AC.createBufferSource(); es.buffer = noiseBuf; es.loop = true;
+          es.playbackRate.value = 0.55 + Math.random() * 0.3;
+          const elp = AC.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 110 + Math.random() * 90;
+          const eg = AC.createGain();
+          const et = t + 0.5 + Math.random() * 0.9;
+          eg.gain.setValueAtTime(0.001, et);
+          eg.gain.exponentialRampToValueAtTime(0.22 + Math.random() * 0.2, et + 0.25);
+          eg.gain.exponentialRampToValueAtTime(0.001, et + 1.6);
+          es.connect(elp); elp.connect(eg); eg.connect(master); es.start(et); es.stop(et + 1.8);
+        }
       }
       function sfxNitro() {
         if (!audioOK || !noiseBuf) return;
@@ -6395,7 +6762,7 @@
         });
         carDust.reset(); brakeDust.reset(); sparkDust.reset(); oppDusts.forEach(d => d.reset());
         oil.visible = false;
-        applySky(3, true); G.skyPos = 4; /* RAIN start (overcast), cycle continues to clear/seasons */
+        applySky(3, true); G.skyPos = 4; planeEvent = { stage: 'idle', t: 0, done: false, cx: 0, cy: 0, cz: 0, dirX: 1, dirZ: 0 }; planeA.visible = planeB.visible = explosion.visible = false; /* RAIN start (overcast), cycle continues to clear/seasons */
         rain = rainTarget = 0; snow = snowTarget = 0; weatherFade.rainCur = 0; weatherFade.snowCur = 0; /* no snow, thunder only */
         rainParts.visible = true;
         setStartLights(0, false); el('ticker-txt').textContent = 'READY... 3... 2... 1...';
@@ -6954,7 +7321,9 @@
           G.skyTimer = rnd(55, 95);
           G.skyPos = (G.skyPos + 1) % SKY_ORDER.length;
           const next = SKY_ORDER[G.skyPos];
+          const wasStorm = skyIdx === 3;
           applySky(next);
+          if (wasStorm && next !== 3) startPlaneCrash(); /* planes collide as the storm clears */
           rainTarget = rain = 0;
           snowTarget = snow = 0; /* snow removed, thunder only */
           showVx(uVxB, skyPresets[skyIdx].name.toUpperCase(), 1400);
@@ -7024,7 +7393,7 @@
           const SW = offToWorld(G.a, G.off);
           carDust.spawn(SW.x + rnd(-1, 1), SW.y + 0.3, SW.z + rnd(-1, 1), rnd(-3, 3), rnd(1, 4), rnd(-3, 3)); /* tyre spray */
         }
-        updateBolts(dt); /* VAJRA thunderbolts keep striking all race */
+        updateBolts(dt); updatePlaneCrash(dt); updateBalloons(dt); updateFireworks(dt); updateRacers(dt); updateFlybys(dt); updateCrowd(); /* sky events + fence racers + crowd */
         /* rain/snow follow car */
         if (rainParts.visible) {
           const W = offToWorld(G.a, G.off);
