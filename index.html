@@ -4879,7 +4879,7 @@
         return { mesh, mat, width, baseOpacity };
       }
       const bolts = [];
-      for (let b = 0; b < 4; b++) {
+      for (let b = 0; b < 6; b++) {
         const glowC = cnv(128, 128), gx2 = glowC.getContext('2d');
         const gg = gx2.createRadialGradient(64, 64, 2, 64, 64, 64);
         gg.addColorStop(0, 'rgba(255,255,255,1)'); gg.addColorStop(0.35, 'rgba(190,220,255,.55)'); gg.addColorStop(1, 'rgba(160,200,255,0)');
@@ -4950,9 +4950,9 @@
         boltTimer -= dt;
         if (boltTimer <= 0) {
           strikeBolt();
-          if (Math.random() < 0.55) setTimeout(strikeBolt, rnd(90, 240));
-          if (Math.random() < 0.22) setTimeout(strikeBolt, rnd(280, 520));
-          boltTimer = rnd(1.15, 3.3);
+          if (Math.random() < 0.7) setTimeout(strikeBolt, rnd(80, 220));
+          if (Math.random() < 0.35) setTimeout(strikeBolt, rnd(260, 480));
+          boltTimer = rnd(0.8, 2.4);
         }
         for (const b of bolts) {
           if (b.life > 0) {
@@ -6396,7 +6396,7 @@
         carDust.reset(); brakeDust.reset(); sparkDust.reset(); oppDusts.forEach(d => d.reset());
         oil.visible = false;
         applySky(3, true); G.skyPos = 4; /* RAIN start (overcast), cycle continues to clear/seasons */
-        rain = rainTarget = 0; snow = snowTarget = 0.9; weatherFade.rainCur = 0; weatherFade.snowCur = 0.9; /* snow falls all race */
+        rain = rainTarget = 0; snow = snowTarget = 0; weatherFade.rainCur = 0; weatherFade.snowCur = 0; /* no snow, thunder only */
         rainParts.visible = true;
         setStartLights(0, false); el('ticker-txt').textContent = 'READY... 3... 2... 1...';
         pickups.forEach(p => { p.s.visible = true; p.respawn = null; });
@@ -6956,7 +6956,7 @@
           const next = SKY_ORDER[G.skyPos];
           applySky(next);
           rainTarget = rain = 0;
-          snowTarget = snow = 0.9; /* continuous snowfall, never stops mid-race */
+          snowTarget = snow = 0; /* snow removed, thunder only */
           showVx(uVxB, skyPresets[skyIdx].name.toUpperCase(), 1400);
         }
 
