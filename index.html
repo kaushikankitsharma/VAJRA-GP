@@ -3135,14 +3135,14 @@
 
       /* ---------- constants ---------- */
       const TRACK_R = 520, ROAD_W = 44, WALL_H = 1.7;
-      const MAXD = 112, DRIFT = 0.20; /* 20% auto-steer assist, rest manual */ let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
+      const MAXD = 118, DRIFT = 0.20; /* 20% auto-steer assist, rest manual */ let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
       const RL_SEGLEN = 10, HSamples = 512;
       const TS = 0.52;
-      const ACCEL = 52, DRAG = 7.2, BRAKE = 108, OFF_DRAG = 1.9;
+      const ACCEL = 56, DRAG = 7.2, BRAKE = 108, OFF_DRAG = 1.9;
       const NIT_ACC = 64, NIT_MIN = 8, NIT_USE = 30, NIT_REG = 5.5, NIT_MAX = 100;
       const BOOST_MAX = 1.0, BOOST_ACC = 0.85, BOOST_DEC = 0.62, BOOST_KMH = 2.55 /* display scale: cruise ~286, full boost ~366 km/h */;
       const LAPPTS = 150, REPAIRPTS = 15, MAXHP = 100, WDMG = 26;
-      const OPPN = 7, OPP_LAPRND = 8, OPP_AVSPD = 182, OPP_VAR = 26;
+      const OPPN = 7, OPP_LAPRND = 8, OPP_AVSPD = 190, OPP_VAR = 26;
       const H0 = 0;
       const NIT_PARTS = 280;
       const DUSTN = 32, FOVR = 70, RAINN = 700, RAINSZ = 95, SNOWN = 500, SNOWSZ = 150, SNOWW = 2.6;
@@ -6442,7 +6442,7 @@
           G.boost = Math.max(0, G.boost - BOOST_DEC * dt);
         }
         const offAmt = clamp((Math.abs(G.off) - 0.55) / 0.4, 0, 1); /* smooth off-road penalty, no sudden cap cliff */
-        const maxSpd = MAXD * (onOil ? 0.55 : 1) * (1 - 0.5 * offAmt);
+        const maxSpd = MAXD * (onOil ? 0.55 : 1) * (1 - 0.28 * offAmt); /* gentle off-road cap, no sudden speed drop */
 
         /* longitudinal */
         let acc = 0;
@@ -6457,10 +6457,10 @@
           }
         }
         acc -= DRAG * (G.speed / MAXD) * (G.speed / MAXD) * MAXD * 0.045;
-        if (offAmt > 0) acc -= OFF_DRAG * G.speed * 0.25 * offAmt;
+        if (offAmt > 0) acc -= OFF_DRAG * G.speed * 0.10 * offAmt;
         if (G.boost > 0 && acc > 0) acc *= 1 + G.boost * 0.5;
         const cap = maxSpd * (1 + G.boost * 0.28), v = Math.max(0, G.speed + acc * dt);
-        G.speed = v > cap ? Math.max(cap, G.speed - 45 * dt) : v;
+        G.speed = v > cap ? Math.max(cap, G.speed - 10 * dt) : v; /* ease down to cap, never chop speed */
         if (onOil) {
           G.speed = Math.max(20, G.speed - OIL_FRIC * dt * 3);
         }
@@ -6506,8 +6506,8 @@
               sparkDust.spawn(W.x + rnd(-1, 1), W.y + rnd(0.2, 1.4), W.z + rnd(-1, 1),
                 rnd(-6, 6), rnd(1, 6), rnd(-6, 6));
             }
-            G.speed *= clamp(1 - impact / 420, 0.35, 0.92);
-          } else G.speed *= Math.exp(-dt * 1.3);
+            G.speed *= clamp(1 - impact / 900, 0.7, 0.95); /* wall tap slows a little, no bounce */
+          } else G.speed *= Math.exp(-dt * 0.35);
           /* smooth, frame-rate-independent separation: ease the nose back to the road */
           G.yaw = lerp(G.yaw, -Math.sign(newOff) * 0.05, 1 - Math.exp(-dt * 6));
           G.vyaw *= Math.exp(-dt * 12);
