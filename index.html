@@ -3078,10 +3078,10 @@
       }];
 
       /* ---------- constants ---------- */
-      const TRACK_R = 520, ROAD_W = 34, WALL_H = 1.7;
-      const MAXD = 112, DRIFT = 0.35; let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
+      const TRACK_R = 520, ROAD_W = 44, WALL_H = 1.7;
+      const MAXD = 112, DRIFT = 0.18; let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
       const RL_SEGLEN = 10, HSamples = 512;
-      const TS = 0.36;
+      const TS = 0.40;
       const ACCEL = 52, DRAG = 7.2, BRAKE = 108, OFF_DRAG = 1.9;
       const NIT_ACC = 64, NIT_MIN = 8, NIT_USE = 30, NIT_REG = 5.5, NIT_MAX = 100;
       const BOOST_MAX = 1.0, BOOST_ACC = 0.85, BOOST_DEC = 0.62, BOOST_KMH = 2.55 /* display scale: cruise ~286, full boost ~366 km/h */;
@@ -5122,6 +5122,7 @@
         const code = e.code || (e.key === ' ' ? 'Space' : e.key);
         keys[code] = false;
       });
+      addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); /* no stuck keys after alt-tab */
       const touch = { l: false, r: false, b: false, n: false };
       const mLeft = el('bt-l'), mRight = el('bt-r'), mBrake = el('bt-b'), mNitro = el('bt-n');
       function bindHold(node, prop) {
@@ -6335,16 +6336,19 @@
         const cap = maxSpd * (1 + G.boost * 0.28), v = Math.max(0, G.speed + acc * dt);
         G.speed = v > cap ? Math.max(cap, G.speed - 45 * dt) : v;
         if (onOil) {
-          G.speed = Math.max(20, G.speed - OIL_FRIC * dt * 6);
+          G.speed = Math.max(20, G.speed - OIL_FRIC * dt * 3);
         }
 
         /* steering */
         const grip = onOil ? 0.35 : (off ? 0.6 : 1);
         const steerIn = clamp((inp.l ? 1 : 0) + (inp.r ? -1 : 0) + (inp.steer || 0), -1, 1);
         const spdF = 1 - clamp(G.speed / MAXD, 0, 0.55);
-        G.vyaw = lerp(G.vyaw, steerIn * TS * (2.4 - spdF) * grip * (1 - 0.06 * weatherFade.rainCur), 1 - Math.exp(-dt * 8));
+        const drifting = Math.abs(G.yaw) > 0.28 && G.speed > 38 && !onOil;
+        const driftKick = (inp.brk && steerIn !== 0 && G.speed > 38) ? 1.55 : 1; /* brake + steer = drift */
+        G.vyaw = lerp(G.vyaw, steerIn * TS * (2.4 - spdF) * grip * driftKick * (1 - 0.06 * weatherFade.rainCur), 1 - Math.exp(-dt * 9));
         if (onOil) G.vyaw += Math.sin(G.t * 10) * 0.4 * dt * 10;
-        G.yaw = clamp((G.yaw + G.vyaw * dt) * Math.exp(-dt * 3), -0.6, 0.6); /* car re-aligns with the road */
+        G.yaw = clamp((G.yaw + G.vyaw * dt) * Math.exp(-dt * (drifting ? 1.1 : 1.7)), -0.8, 0.8); /* slower auto-align: less assist, controllable drift */
+        if (drifting && Math.random() < 0.6) { const W = offToWorld(G.a, G.off); carDust.spawn(W.x + rnd(-1, 1), W.y + 0.2, W.z + rnd(-1, 1), rnd(-2, 2), rnd(0, 2), rnd(-2, 2)); } /* drift tyre smoke */
 
         /* advance along heading (arcade: heading = track tangent + player yaw offset) */
         const tanYaw = yawOfTangent(G.a);
