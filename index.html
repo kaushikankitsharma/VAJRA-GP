@@ -528,6 +528,23 @@
       margin: 16px 0 6px
     }
 
+    .fb { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(5, 7, 12, .32); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); animation: fbFade .35s ease both }
+    .fb[hidden] { display: none }
+    .fb-panel { width: min(380px, 94vw); padding: 22px 22px 16px; border-radius: 24px; text-align: center; background: linear-gradient(150deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05) 55%, rgba(255, 255, 255, .09)); border: 1px solid rgba(255, 255, 255, .35); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 1px 0 0 rgba(255, 255, 255, .14), inset -1px 0 0 rgba(255, 255, 255, .14), 0 30px 80px rgba(0, 0, 0, .55); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); animation: fbPop .5s cubic-bezier(.34, 1.4, .64, 1) both }
+    @keyframes fbFade { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes fbPop { from { opacity: 0; transform: scale(.92) translateY(14px); filter: blur(10px) } to { opacity: 1; transform: none; filter: blur(0) } }
+    @media (prefers-reduced-motion: reduce) { .fb, .fb-panel { animation: none } }
+    .fb-title { font-family: var(--disp); letter-spacing: 2px; font-size: 13px; color: #9ca3af; text-transform: uppercase }
+    .fb-stars { display: flex; justify-content: center; gap: 4px; margin: 6px 0 }
+    .fb-stars button { background: none; border: 0; font-size: 34px; line-height: 1; color: rgba(255, 255, 255, .22); cursor: pointer; padding: 2px 4px; transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), color .15s }
+    .fb-stars button.on { color: #fbbf24 }
+    .fb-stars button:active { transform: scale(1.25) }
+    .fb textarea { width: 100%; box-sizing: border-box; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; color: #fff; padding: 9px 11px; font: inherit; font-size: 14px; resize: none }
+    .fb textarea:focus { outline: none; border-color: rgba(251, 191, 36, .6) }
+    .fb-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px }
+    .fb .btn { padding: 9px 16px; font-size: 14px }
+    .fb-msg { font-size: 13px; color: #a7f3d0; min-height: 18px; margin-top: 6px }
+
     .st {
       background: rgba(255, 255, 255, .06);
       border: 1px solid var(--line);
@@ -2916,6 +2933,7 @@
           <div class="brand">
             <h1 class="logo">VAJRA <span>GP</span></h1>
             <p class="sub">SOLO VS 7 <b>&bull;</b> ONLINE UP TO 7 PLAYERS</p>
+            <p class="sub" id="rating-line" hidden></p>
             <div class="licence" id="licence">
               <svg class="helm" viewBox="0 0 64 52" aria-hidden="true">
                 <path d="M8 40c-2-16 8-30 24-30 15 0 24 10 24 24l-2 6H30l-4-8H12z" fill="#e10600" />
@@ -3039,6 +3057,20 @@
           <div class="st"><small>LAPS</small><b id="r-laps">0</b></div>
           <div class="st"><small>BEST LAP</small><b id="r-best">--</b></div>
           <div class="st"><small>TOP SPEED</small><b id="r-top">0</b></div>
+        </div>
+        <div class="fb" id="fb-box" hidden>
+          <div class="fb-panel">
+          <div class="fb-title">Rate your race</div>
+          <div class="fb-stars" id="fb-stars">
+            <button type="button" data-star="1" aria-label="1 star">&#9733;</button><button type="button" data-star="2" aria-label="2 stars">&#9733;</button><button type="button" data-star="3" aria-label="3 stars">&#9733;</button><button type="button" data-star="4" aria-label="4 stars">&#9733;</button><button type="button" data-star="5" aria-label="5 stars">&#9733;</button>
+          </div>
+          <textarea id="fb-text" maxlength="500" rows="2" placeholder="What should we improve? (optional)"></textarea>
+          <div class="fb-row">
+            <button class="btn" id="fb-send">SEND FEEDBACK</button>
+            <button class="btn ghost" id="fb-skip">SKIP</button>
+          </div>
+          <div class="fb-msg" id="fb-msg"></div>
+          </div>
         </div>
         <button class="btn" id="b-again">RACE AGAIN</button>
         <button class="btn ghost" id="b-menu">MENU</button>
@@ -5098,8 +5130,8 @@
       const keys = {}, pressed = {};
       addEventListener('keydown', e => {
         if (AC && AC.state === 'suspended') AC.resume();
-        if (e.target.tagName === 'INPUT') {
-          if (e.code === 'Enter') { if (e.target.id === 'code') joinRoom(); else e.target.blur(); }
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+          if (e.code === 'Enter' && e.target.tagName === 'INPUT') { if (e.target.id === 'code') joinRoom(); else e.target.blur(); }
           return;
         }
         const code = e.code || (e.key === ' ' ? 'Space' : e.key);
@@ -6135,6 +6167,7 @@
         S.mode = 'play';
         el('ov-pause').classList.add('hidden');
       }
+      let fbRating = 0, fbSent = false, fbContext = {};
       function gameOver(reason) {
         S.mode = 'over'; pickups.forEach(p => p.s.visible = false); el('mc').classList.remove('on'); uNitroFx.classList.remove('on'); nitroParts.material.opacity = 0; smokeParts.material.opacity = 0; flameCone.material.opacity = 0; speedLines.mat.opacity = 0;
         G.score = Math.floor(G.score);
@@ -6169,11 +6202,67 @@
         if (bestLapStored != null) notes.push(`Best lap on this device: <b>${fmt(bestLapStored)}</b>`);
         notes.push(`Nitro pickups collected: <b>${G.nitroPickups | 0}</b>`);
         el('r-notes').innerHTML = notes.join('<br>');
+        const fbBox = el('fb-box');
+        if (fbBox) {
+          const fbTest = /[?&]fbtest=1/.test(location.search); /* ?fbtest=1 forces the prompt for testing */
+          let fbDone = false; try { fbDone = localStorage.getItem('vajra_fb_done') === '1'; } catch (e) { }
+          fbBox.hidden = reason !== 'finish' || (fbDone && !fbTest); /* feedback once per device, only after a completed race */
+          if (!fbBox.hidden && !fbTest) { try { localStorage.setItem('vajra_fb_done', '1'); } catch (e) { } }
+          fbRating = 0; fbSent = false;
+          el('fb-text').value = ''; el('fb-msg').textContent = '';
+          document.querySelectorAll('#fb-stars button').forEach(b => b.classList.remove('on'));
+          el('fb-send').disabled = false;
+          fbContext = { result: title, mode: net.on ? 'multiplayer (' + net.roster.length + ' players)' : 'solo', laps: TOTAL_LAPS };
+        }
         el('ov-go').classList.remove('hidden');
         engineOff();
       }
       el('b-start').addEventListener('click', startGame);
       el('b-again').addEventListener('click', requestStart);
+      document.querySelectorAll('#fb-stars button').forEach(b => b.addEventListener('click', () => {
+        fbRating = +b.dataset.star;
+        document.querySelectorAll('#fb-stars button').forEach(x => x.classList.toggle('on', +x.dataset.star <= fbRating));
+        beep(520 + fbRating * 90, .07, .1);
+      }));
+      el('fb-skip').addEventListener('click', () => { el('fb-box').hidden = true; });
+      el('fb-send').addEventListener('click', async () => {
+        if (fbSent) return;
+        const msg = el('fb-msg');
+        if (!fbRating) { msg.textContent = 'Pehle stars select karo.'; msg.style.color = '#fca5a5'; return; }
+        fbSent = true; el('fb-send').disabled = true;
+        msg.style.color = '#a7f3d0'; msg.textContent = 'Thanks! Feedback mil gaya.';
+        setTimeout(() => { el('fb-box').hidden = true; }, 1300);
+        const payload = {
+          rating: fbRating,
+          feedback: el('fb-text').value.trim(),
+          player: myName,
+          mode: fbContext.mode, laps: fbContext.laps, result: fbContext.result
+        };
+        try {
+          const r = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!r.ok) throw new Error('api failed');
+          loadRating();
+        } catch (e) {
+          /* database not reachable: email fallback so feedback is never lost */
+          try {
+            await fetch('https://formsubmit.co/ajax/kaushikankit496@gmail.com', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+              body: JSON.stringify({
+                _subject: 'VAJRA GP Feedback: ' + payload.rating + '/5 stars',
+                rating: payload.rating + ' / 5',
+                feedback: payload.feedback || '(no text)',
+                player: payload.player, mode: payload.mode, laps: payload.laps, result: payload.result,
+                _captcha: 'false'
+              })
+            });
+          } catch (e2) { }
+        }
+      });
       el('b-resume').addEventListener('click', resumeGame);
       el('b-restart').addEventListener('click', requestStart);
       el('b-quit').addEventListener('click', showMenu);
@@ -6181,6 +6270,19 @@
 
       /* initial menu */
       showMenu();
+      async function loadRating() {
+        try {
+          const r = await fetch('/api/feedback');
+          if (!r.ok) return;
+          const d = await r.json();
+          const line = el('rating-line');
+          if (line && d.count > 0) {
+            line.textContent = '\u2605 ' + d.average + ' \u00B7 ' + d.count + (d.count === 1 ? ' review' : ' reviews');
+            line.hidden = false;
+          }
+        } catch (e) { }
+      }
+      loadRating();
 
       /* ---------- physics helpers ---------- */
       function roadTangentAt(a) {
