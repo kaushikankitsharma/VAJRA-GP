@@ -474,7 +474,12 @@
     .fs-row.p1 .fs-pos { color: #fbbf24 } .fs-row.p2 .fs-pos { color: #e2e8f0 } .fs-row.p3 .fs-pos { color: #f59e0b }
     .fs-chip { width: 10px; height: 18px; border-radius: 2px; flex: none }
     .fs-name { flex: 1; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px }
-    .fs-gap { color: #9ca3af; font-size: 12px; font-weight: 700; flex: none }
+    .fs-gap { color: #9ca3af; font-size: 12px; font-weight: 700; flex: none; display: inline-flex; align-items: center; gap: 6px; letter-spacing: .06em }
+    .fs-gap.done { color: #4ade80 }
+    .fs-live { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 8px #f59e0b; animation: fsPulse 1s ease-in-out infinite; flex: none }
+    @keyframes fsPulse { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: .35; transform: scale(.72) } }
+    .fs-row.just-finished { animation: fsIn .55s cubic-bezier(.34, 1.3, .64, 1) both, fsFlash 1.1s ease both }
+    @keyframes fsFlash { 0% { box-shadow: inset 0 0 0 999px rgba(74, 222, 128, .45) } 100% { box-shadow: inset 0 0 0 999px rgba(74, 222, 128, 0) } }
     .fs-pts { color: #fbbf24; font-weight: 900; font-size: 13px; flex: none; min-width: 74px; text-align: right }
     #confetti { position: fixed; inset: 0; z-index: 55; pointer-events: none }
     @media (prefers-reduced-motion: reduce) { .fs-row, .fs-row.p1::after { animation: none } }
@@ -6102,7 +6107,7 @@
             net.conns[0].send({ t: 'ping', ts: performance.now() });
           return;
         }
-        if (net.host && S.mode === 'over' && (pingTick++ % 60 === 0)) hostStandings();
+        if (net.host && S.mode === 'over' && (pingTick++ % 30 === 0)) hostStandings();
         const now = performance.now();
         const offVel = lastSentAt ? (G.off - lastSentOff) / Math.max(1, now - lastSentAt) * 1000 : 0;
         lastSentOff = G.off; lastSentAt = now;
@@ -6757,11 +6762,12 @@
         podium.visible = false; airflow.group.visible = false; world.visible = true; lastGear = 1;
         opps.forEach((o, i) => {
           o.a = 14 * (i + 1); o.off = i % 2 ? 0.25 : -0.25; o.wob = 0; /* solo start grid */
-          o.spd = rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.615;
+          o.spd = rnd(OPP_AVSPD - OPP_VAR, OPP_AVSPD + OPP_VAR) * 0.74; o.skill = rnd(0.94, 1.09); /* tough bots */
           if (!net.on) { applyPalette(o.m, palettes[i + 1]); setNameTag(i, BOT_NAMES[i]); }
         });
         carDust.reset(); brakeDust.reset(); sparkDust.reset(); oppDusts.forEach(d => d.reset());
         oil.visible = false;
+        buildStandings._fin = new Set(); buildStandings._confetti = false;
         applySky(3, true); G.skyPos = 4; planeEvent = { stage: 'idle', t: 0, done: false, cx: 0, cy: 0, cz: 0, dirX: 1, dirZ: 0 }; planeA.visible = planeB.visible = explosion.visible = false; /* RAIN start (overcast), cycle continues to clear/seasons */
         rain = rainTarget = 0; snow = snowTarget = 0; weatherFade.rainCur = 0; weatherFade.snowCur = 0; /* no snow, thunder only */
         rainParts.visible = true;
@@ -6812,24 +6818,36 @@
             .concat(opps.map((o, i) => ({ name: BOT_NAMES[i] || ('BOT ' + (i + 1)), prog: o.prog, fin: o.prog > TOTAL_LAPS * lapLen ? 1 : 0, me: false, color: i + 1 })));
         }
         entries.sort((x, y) => (!!x.fin !== !!y.fin) ? (x.fin ? -1 : 1) : (x.fin && y.fin && x.fin > 1 && y.fin > 1) ? x.fin - y.fin : y.prog - x.prog);
-        const leaderProg = entries[0].prog;
+        const prevFin = buildStandings._fin || new Set();
+        const nowFin = new Set(entries.filter(e => e.fin).map(e => e.name));
+        buildStandings._fin = nowFin;
         const ord = i => ['1st', '2nd', '3rd'][i] || (i + 1) + 'th';
         const trophies = ['#fbbf24', '#e2e8f0', '#f59e0b'];
         box.innerHTML = '<div class="fs-title">FINAL STANDINGS</div>' + entries.map((e, i) => {
           const pal = palettes[clamp(e.color, 0, palettes.length - 1)];
-          const diff = Math.max(0, leaderProg - e.prog);
-          const gapTxt = e.me && reason === 'finish' ? fmt(G.fin / 1000) : e.fin ? 'FINISHED' : i === 0 ? 'LEADER' : diff >= lapLen ? '+' + Math.floor(diff / lapLen) + ' LAP' : '+' + Math.round(diff) + 'm';
-          return '<div class="fs-row' + (i < 3 ? ' p' + (i + 1) : '') + (e.me ? ' me' : '') + '" style="animation-delay:' + (i * 90) + 'ms">'
+          const gapTxt = e.fin
+            ? (e.fin > 1 ? fmt(e.fin / 1000) : 'COMPLETED')
+            : '<span class="fs-live"></span>STILL RACING';
+          const justDone = e.fin && !prevFin.has(e.name) && prevFin.size > 0;
+          return '<div class="fs-row' + (i < 3 ? ' p' + (i + 1) : '') + (e.me ? ' me' : '') + (justDone ? ' just-finished' : '') + '" style="animation-delay:' + (i * 90) + 'ms">'
             + '<span class="fs-pos">' + ord(i) + '</span>'
             + (i < 3 ? trophySvg(trophies[i]) : '<span style="width:18px;flex:none"></span>')
             + '<span class="fs-chip" style="background:#' + pal.body.toString(16).padStart(6, '0') + '"></span>'
             + '<span class="fs-name"></span>'
-            + '<span class="fs-gap">' + gapTxt + '</span>'
+            + '<span class="fs-gap' + (e.fin ? ' done' : '') + '">' + gapTxt + '</span>'
             + '<span class="fs-pts">+' + (FS_POINTS[i] || 200).toLocaleString('en-IN') + ' PTS</span></div>';
         }).join('');
         box.querySelectorAll('.fs-name').forEach((n, i) => { n.textContent = entries[i].name + (entries[i].me ? ' (YOU)' : ''); });
         const myPos = entries.findIndex(e => e.me);
-        if (reason === 'finish' && myPos < 3) confettiBurst();
+        if (reason === 'finish' && myPos < 3 && !buildStandings._confetti) { buildStandings._confetti = true; confettiBurst(); }
+        if (reason === 'finish' && S.mode === 'over' && entries.some(e => !e.fin) && !net.on) {
+          clearTimeout(buildStandings._refresh);
+          buildStandings._refresh = setTimeout(() => {
+            if (S.mode !== 'over') return;
+            opps.forEach(o => { if (o.prog <= TOTAL_LAPS * lapLen) o.prog += (o.spd || 90) * 1.0; }); /* bots keep racing to the line */
+            buildStandings('finish');
+          }, 1000);
+        }
       }
       function confettiBurst() {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -7280,10 +7298,10 @@
         let posRank = net.on ? updateRemote(dt) : 1;
         if (!net.on) opps.forEach((o, i) => {
           const botGap = o.prog - ((G.lap - 1) * lapLen + G.a);
-          const rubber = botGap > 300 ? 0.94 : botGap < -300 ? 1.05 : 1; /* keep the fight close */
-          const target = (OPP_AVSPD * 0.615 + Math.sin(G.t * 0.3 + o.phase) * OPP_VAR * 0.3) * rubber;
+          const rubber = botGap > 320 ? 0.95 : botGap < -220 ? 1.13 : botGap < -90 ? 1.06 : 1; /* keep the fight close */
+          const target = (OPP_AVSPD * 0.74 * (o.skill || 1) + Math.sin(G.t * 0.3 + o.phase) * OPP_VAR * 0.3) * rubber;
           const curv = curAt(o.a);
-          o.spd = lerp(o.spd, target * (1 - clamp(Math.abs(curv), 0, 1) * 0.2), dt * 0.8);
+          o.spd = lerp(o.spd, target * (1 - clamp(Math.abs(curv), 0, 1) * 0.1), dt * 1.8);
           const step = o.spd * dt / stretch(uAt(o.a));
           o.a = (o.a + step) % lapLen;
           o.wob += dt;
