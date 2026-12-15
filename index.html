@@ -6484,8 +6484,9 @@
         pos.x += dir.x * G.speed * dt; pos.z += dir.z * G.speed * dt;
         const proj = projectToRoad(pos.x, pos.z);
         let newA = proj.a, newOff = proj.off;
-        const turn = yawOfTangent(newA) - tanYaw;
-        G.yaw = clamp(G.yaw - Math.atan2(Math.sin(turn), Math.cos(turn)) * DRIFT, -0.8, 0.8);
+        const turnRaw = yawOfTangent(newA) - tanYaw;
+        const turn = Math.atan2(Math.sin(turnRaw), Math.cos(turnRaw)); /* normalized: raw turn jumps by 2PI where tangent yaw wraps, which teleported the car sideways */
+        G.yaw = clamp(G.yaw - turn * DRIFT, -0.8, 0.8);
         newOff += -turn * 0.22 * clamp(G.speed / MAXD, 0, 1); /* centrifugal push: car runs wide in corners unless you steer */
 
         /* wall collision */
