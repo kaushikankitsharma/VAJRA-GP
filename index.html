@@ -401,18 +401,29 @@
     }
 
     #bt-b {
-      right: 14px;
+      right: 112px;
       bottom: 24px;
       font-size: 12px;
       letter-spacing: 1px
     }
 
-    #bt-n {
-      right: 100px;
-      bottom: 44px;
-      width: 86px;
-      height: 86px;
+    #bt-g {
+      right: 14px;
+      bottom: 24px;
+      width: 88px;
+      height: 88px;
       font-size: 15px;
+      letter-spacing: 1px;
+      border-color: rgba(74, 222, 128, .65);
+      color: #4ade80
+    }
+
+    #bt-n {
+      right: 24px;
+      bottom: 124px;
+      width: 72px;
+      height: 72px;
+      font-size: 13px;
       letter-spacing: 1px;
       border-color: rgba(103, 232, 249, .6);
       color: var(--cyan)
@@ -433,6 +444,18 @@
 
     .mbtn.off {
       opacity: .35
+    }
+
+    @media (max-width:820px) {
+      #map { left: 10px; top: 112px; bottom: auto; width: 104px; height: 104px; opacity: .92 }
+      #sc { right: 8px; bottom: 208px; transform: scale(.7); transform-origin: bottom right }
+      #nitrow { bottom: 126px; width: 42vw }
+      .mbtn { width: 68px; height: 68px }
+      #bt-l { left: 12px; bottom: 22px }
+      #bt-r { left: 92px; bottom: 22px }
+      #bt-g { right: 12px; bottom: 22px; width: 88px; height: 88px }
+      #bt-b { right: 112px; bottom: 22px }
+      #bt-n { right: 22px; bottom: 122px; width: 64px; height: 64px; font-size: 12px }
     }
 
     /* ====== generic overlays ====== */
@@ -2913,6 +2936,7 @@
       <div class="mbtn" id="bt-l">◀</div>
       <div class="mbtn" id="bt-r">▶</div>
       <div class="mbtn" id="bt-b">BRAKE</div>
+      <div class="mbtn" id="bt-g">GAS</div>
       <div class="mbtn" id="bt-n">NITRO</div>
       <div class="mbtn" id="bt-p">PAUSE</div>
     </div>
@@ -3111,7 +3135,7 @@
 
       /* ---------- constants ---------- */
       const TRACK_R = 520, ROAD_W = 44, WALL_H = 1.7;
-      const MAXD = 112, DRIFT = 0.18; let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
+      const MAXD = 112, DRIFT = 0; /* no auto-steer assist: fully manual */ let TOTAL_LAPS = 5, soloLaps = 5; try { const v = +localStorage.getItem('vajra_laps'); if ([1, 3, 5].includes(v)) soloLaps = v; } catch (e) { }
       const RL_SEGLEN = 10, HSamples = 512;
       const TS = 0.40;
       const ACCEL = 52, DRAG = 7.2, BRAKE = 108, OFF_DRAG = 1.9;
@@ -5155,8 +5179,8 @@
         keys[code] = false;
       });
       addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); /* no stuck keys after alt-tab */
-      const touch = { l: false, r: false, b: false, n: false };
-      const mLeft = el('bt-l'), mRight = el('bt-r'), mBrake = el('bt-b'), mNitro = el('bt-n');
+      const touch = { l: false, r: false, b: false, n: false, g: false };
+      const mLeft = el('bt-l'), mRight = el('bt-r'), mBrake = el('bt-b'), mNitro = el('bt-n'), mGas = el('bt-g');
       function bindHold(node, prop) {
         const on = e => { e.preventDefault(); if (AC && AC.state === 'suspended') AC.resume(); touch[prop] = true; if (e.type === 'touchstart') touch.used = true; node.classList.add('off'); };
         const off = e => { e.preventDefault(); touch[prop] = false; node.classList.remove('off'); };
@@ -5167,13 +5191,13 @@
         node.addEventListener('mouseup', off);
         node.addEventListener('mouseleave', off);
       }
-      bindHold(mLeft, 'l'); bindHold(mRight, 'r'); bindHold(mBrake, 'b'); bindHold(mNitro, 'n');
+      bindHold(mLeft, 'l'); bindHold(mRight, 'r'); bindHold(mBrake, 'b'); bindHold(mNitro, 'n'); bindHold(mGas, 'g');
       el('bt-p').addEventListener('click', () => { if (S.mode === 'play') pauseGame(); else if (S.mode === 'pause') resumeGame(); });
       const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
       if (isTouch) el('mc').classList.add('on');
       let padPrev = [];
       function inputState() {
-        let thr = keys.ArrowUp || keys.KeyW || (touch.used && !touch.b) || false;
+        let thr = keys.ArrowUp || keys.KeyW || touch.g || false; /* manual throttle: hold GAS */
         let brk = keys.ArrowDown || keys.KeyS || touch.b || false;
         const l = keys.ArrowLeft || keys.KeyA || touch.l || false;
         const r = keys.ArrowRight || keys.KeyD || touch.r || false;
@@ -6228,9 +6252,9 @@
       el('fb-send').addEventListener('click', async () => {
         if (fbSent) return;
         const msg = el('fb-msg');
-        if (!fbRating) { msg.textContent = 'Pehle stars select karo.'; msg.style.color = '#fca5a5'; return; }
+        if (!fbRating) { msg.textContent = 'Please select a star rating first.'; msg.style.color = '#fca5a5'; return; }
         fbSent = true; el('fb-send').disabled = true;
-        msg.style.color = '#a7f3d0'; msg.textContent = 'Thanks! Feedback mil gaya.';
+        msg.style.color = '#a7f3d0'; msg.textContent = 'Thank you! Your feedback has been received.';
         setTimeout(() => { el('fb-box').hidden = true; }, 1300);
         const payload = {
           rating: fbRating,
@@ -6449,7 +6473,7 @@
         const driftKick = (inp.brk && steerIn !== 0 && G.speed > 38) ? 1.55 : 1; /* brake + steer = drift */
         G.vyaw = lerp(G.vyaw, steerIn * TS * (2.4 - spdF) * grip * driftKick * (1 - 0.06 * weatherFade.rainCur), 1 - Math.exp(-dt * 9));
         if (onOil) G.vyaw += Math.sin(G.t * 10) * 0.4 * dt * 10;
-        G.yaw = clamp((G.yaw + G.vyaw * dt) * Math.exp(-dt * (drifting ? 1.1 : 1.7)), -0.8, 0.8); /* slower auto-align: less assist, controllable drift */
+        G.yaw = clamp((G.yaw + G.vyaw * dt) * Math.exp(-dt * (drifting ? 0.4 : 0.55)), -0.8, 0.8); /* slower auto-align: less assist, controllable drift */
         if (drifting && Math.random() < 0.6) { const W = offToWorld(G.a, G.off); carDust.spawn(W.x + rnd(-1, 1), W.y + 0.2, W.z + rnd(-1, 1), rnd(-2, 2), rnd(0, 2), rnd(-2, 2)); } /* drift tyre smoke */
 
         /* advance along heading (arcade: heading = track tangent + player yaw offset) */
@@ -6461,7 +6485,8 @@
         const proj = projectToRoad(pos.x, pos.z);
         let newA = proj.a, newOff = proj.off;
         const turn = yawOfTangent(newA) - tanYaw;
-        G.yaw = clamp(G.yaw - Math.atan2(Math.sin(turn), Math.cos(turn)) * DRIFT, -0.6, 0.6);
+        G.yaw = clamp(G.yaw - Math.atan2(Math.sin(turn), Math.cos(turn)) * DRIFT, -0.8, 0.8);
+        newOff += -turn * 0.55 * clamp(G.speed / MAXD, 0, 1); /* centrifugal push: car runs wide in corners unless you steer */
 
         /* wall collision */
         if (Math.abs(newOff) > 0.8) {

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAJRA GP — Player Reviews</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #0b0e14; color: #e5e7eb; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 18px 48px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: .5px; }
+  h1 span { color: #e10600; }
+  .sub { color: #9ca3af; margin: 0 0 22px; font-size: 14px; }
+  .summary { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  .card { background: #12161f; border: 1px solid #232a38; border-radius: 14px; padding: 16px 20px; min-width: 150px; }
+  .card small { display: block; color: #9ca3af; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+  .card b { font-size: 30px; }
+  .stars { color: #fbbf24; letter-spacing: 2px; white-space: nowrap; }
+  .stars .off { color: #374151; }
+  table { width: 100%; border-collapse: collapse; background: #12161f; border: 1px solid #232a38; border-radius: 14px; overflow: hidden; }
+  th { text-align: left; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #9ca3af; padding: 12px 14px; border-bottom: 1px solid #232a38; }
+  td { padding: 12px 14px; border-bottom: 1px solid #1b212e; vertical-align: top; font-size: 14px; }
+  tr:last-child td { border-bottom: 0; }
+  .name { font-weight: 700; white-space: nowrap; }
+  .mode, .date { color: #9ca3af; white-space: nowrap; }
+  .empty { padding: 28px; text-align: center; color: #9ca3af; }
+  @media (max-width: 640px) { .mode, th.mode { display: none; } td, th { padding: 10px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>VAJRA <span>GP</span> — Player Reviews</h1>
+  <p class="sub">Feedback submitted by players after completing a race. Latest first.</p>
+  <div class="summary">
+    <div class="card"><small>Average rating</small><b id="avg">–</b></div>
+    <div class="card"><small>Total reviews</small><b id="count">–</b></div>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Review</th><th class="mode">Mode</th><th>Date</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="empty">Loading reviews…</td></tr></tbody>
+  </table>
+</div>
+<script>
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const stars = n => '<span class="stars">' + '★'.repeat(n) + '<span class="off">' + '★'.repeat(5 - n) + '</span></span>';
+  fetch('/api/feedback').then(r => r.json()).then(d => {
+    document.getElementById('avg').textContent = d.count ? d.average + ' / 5' : '–';
+    document.getElementById('count').textContent = d.count;
+    const rows = document.getElementById('rows');
+    if (!d.recent.length) { rows.innerHTML = '<tr><td colspan="6" class="empty">No reviews yet.</td></tr>'; return; }
+    rows.innerHTML = d.recent.map((r, i) => {
+      const date = r.at ? new Date(r.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      return '<tr><td>' + (i + 1) + '</td><td class="name">' + esc(r.name) + '</td><td>' + stars(r.rating) +
+        '</td><td>' + esc(r.text || '—') + '</td><td class="mode">' + esc(r.mode || '') + '</td><td class="date">' + date + '</td></tr>';
+    }).join('');
+  }).catch(() => {
+    document.getElementById('rows').innerHTML = '<tr><td colspan="6" class="empty">Could not load reviews. Please refresh.</td></tr>';
+  });
+</script>
+</body>
+</html>
