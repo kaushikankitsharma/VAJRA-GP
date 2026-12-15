@@ -6396,9 +6396,13 @@
         const fbBox = el('fb-box');
         if (fbBox) {
           const fbTest = /[?&]fbtest=1/.test(location.search); /* ?fbtest=1 forces the prompt for testing */
-          let fbDone = false; try { fbDone = localStorage.getItem('vajra_fb_done') === '1'; } catch (e) { }
-          fbBox.hidden = reason !== 'finish' || (fbDone && !fbTest); /* feedback once per device, only after a completed race */
-          if (!fbBox.hidden && !fbTest) { try { localStorage.setItem('vajra_fb_done', '1'); } catch (e) { } }
+          let fbGiven = false, fbRaces = 0;
+          try {
+            fbGiven = localStorage.getItem('vajra_fb_given') === '1' || localStorage.getItem('vajra_fb_done') === '1';
+            if (reason === 'finish') { fbRaces = (+localStorage.getItem('vajra_races') || 0) + 1; localStorage.setItem('vajra_races', String(fbRaces)); }
+          } catch (e) { }
+          /* ask after every 2 finished races until feedback is actually sent, then never again */
+          fbBox.hidden = !(fbTest || (reason === 'finish' && !fbGiven && fbRaces >= 2 && fbRaces % 2 === 0));
           fbRating = 0; fbSent = false;
           el('fb-text').value = ''; el('fb-msg').textContent = '';
           document.querySelectorAll('#fb-stars button').forEach(b => b.classList.remove('on'));
@@ -6423,6 +6427,7 @@
         const msg = el('fb-msg');
         if (!fbRating) { msg.textContent = 'Please select a star rating first.'; msg.style.color = '#fca5a5'; return; }
         fbSent = true; el('fb-send').disabled = true;
+        try { localStorage.setItem('vajra_fb_given', '1'); } catch (e) { } /* feedback sent: never ask this device again */
         msg.style.color = '#a7f3d0'; msg.textContent = 'Thank you! Your feedback has been received.';
         setTimeout(() => { el('fb-box').hidden = true; }, 1300);
         const payload = {
