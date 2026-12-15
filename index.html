@@ -4863,6 +4863,53 @@
       }
       snowParts.geometry.attributes.position.needsUpdate = true;
 
+      /* VAJRA thunderbolts: crazy lightning strikes around the circuit */
+      const boltLight = new T.PointLight(0xcfe4ff, 0, 900, 1.2);
+      scene.add(boltLight);
+      const bolts = [];
+      for (let b = 0; b < 3; b++) {
+        const bg = new T.BufferGeometry();
+        bg.setAttribute('position', new T.BufferAttribute(new Float32Array(26 * 3), 3));
+        const bm = new T.LineBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
+        const bl = new T.Line(bg, bm); bl.frustumCulled = false; bl.visible = false; scene.add(bl);
+        bolts.push({ line: bl, mat: bm, life: 0 });
+      }
+      let boltTimer = 1.2;
+      function strikeBolt() {
+        const W = offToWorld(G.a, G.off);
+        const ang = Math.atan2(W.z, W.x) + rnd(-1.1, 1.1);
+        const rad = TRACK_R + rnd(-190, 190);
+        let x = Math.cos(ang) * rad, z = Math.sin(ang) * rad, y = rnd(95, 130);
+        const bolt = bolts.find(b => b.life <= 0) || bolts[0];
+        const arr = bolt.line.geometry.attributes.position.array;
+        for (let i = 0; i < 26; i++) {
+          arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
+          y -= rnd(3.2, 5.4); x += rnd(-4.5, 4.5); z += rnd(-4.5, 4.5);
+          if (y < 0) y = 0;
+        }
+        bolt.line.geometry.attributes.position.needsUpdate = true;
+        bolt.life = rnd(0.14, 0.3); bolt.line.visible = true; bolt.mat.opacity = 1;
+        boltLight.position.set(x, 60, z);
+        boltLight.intensity = rnd(2600, 4200);
+        if (typeof sfxThunder === 'function') sfxThunder(rnd(0.15, 0.7));
+      }
+      function updateBolts(dt) {
+        boltTimer -= dt;
+        if (boltTimer <= 0) {
+          strikeBolt();
+          if (Math.random() < 0.45) setTimeout(strikeBolt, rnd(90, 260)); /* double strike */
+          boltTimer = rnd(2.2, 5.5);
+        }
+        for (const b of bolts) {
+          if (b.life > 0) {
+            b.life -= dt;
+            b.mat.opacity = Math.random() < 0.4 ? rnd(0.25, 0.6) : 1; /* flicker */
+            if (b.life <= 0) { b.line.visible = false; b.mat.opacity = 0; }
+          }
+        }
+        boltLight.intensity = Math.max(0, boltLight.intensity - dt * 26000);
+      }
+
       /* dust puffs */
       const dustTexes = [];
       for (let k = 0; k < 3; k++) {
@@ -5118,6 +5165,18 @@
         o.connect(g); g.connect(master); o.start(); o.stop(AC.currentTime + dur);
       }
       function sfxPickup() { beep(880, .12, .35); setTimeout(() => beep(1320, .14, .3), 70); }
+      function sfxThunder(delay) {
+        if (!audioOK || !noiseBuf) return;
+        const t = AC.currentTime + (delay || 0.3);
+        const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+        const lp = AC.createBiquadFilter(); lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(420, t); lp.frequency.exponentialRampToValueAtTime(60, t + 1.6);
+        const gn = AC.createGain();
+        gn.gain.setValueAtTime(0.001, t);
+        gn.gain.exponentialRampToValueAtTime(0.5, t + 0.06);
+        gn.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
+        s.connect(lp); lp.connect(gn); gn.connect(master); s.start(t); s.stop(t + 2);
+      }
       function sfxNitro() {
         if (!audioOK || !noiseBuf) return;
         const t = AC.currentTime;
@@ -6896,10 +6955,13 @@
           const SW = offToWorld(G.a, G.off);
           carDust.spawn(SW.x + rnd(-1, 1), SW.y + 0.3, SW.z + rnd(-1, 1), rnd(-3, 3), rnd(1, 4), rnd(-3, 3)); /* tyre spray */
         }
+        updateBolts(dt); /* VAJRA thunderbolts keep striking all race */
         /* rain/snow follow car */
         if (rainParts.visible) {
           const W = offToWorld(G.a, G.off);
           for (let i = 0; i < RAINN; i++) {
+            if (rainPos[i * 3] - W.x > RAINSZ) rainPos[i * 3] -= RAINSZ * 2; else if (W.x - rainPos[i * 3] > RAINSZ) rainPos[i * 3] += RAINSZ * 2;
+            if (rainPos[i * 3 + 2] - W.z > RAINSZ) rainPos[i * 3 + 2] -= RAINSZ * 2; else if (W.z - rainPos[i * 3 + 2] > RAINSZ) rainPos[i * 3 + 2] += RAINSZ * 2;
             rainPos[i * 3 + 1] -= dt * 62;
             if (rainPos[i * 3 + 1] < -4) {
               rainPos[i * 3] = W.x + rnd(-RAINSZ, RAINSZ);
@@ -6912,6 +6974,8 @@
         if (snowParts.visible) {
           const W = offToWorld(G.a, G.off);
           for (let i = 0; i < SNOWN; i++) {
+            if (snowPos[i * 3] - W.x > SNOWSZ) snowPos[i * 3] -= SNOWSZ * 2; else if (W.x - snowPos[i * 3] > SNOWSZ) snowPos[i * 3] += SNOWSZ * 2;
+            if (snowPos[i * 3 + 2] - W.z > SNOWSZ) snowPos[i * 3 + 2] -= SNOWSZ * 2; else if (W.z - snowPos[i * 3 + 2] > SNOWSZ) snowPos[i * 3 + 2] += SNOWSZ * 2;
             snowPos[i * 3 + 1] -= dt * SNOWW;
             snowPos[i * 3] += Math.sin(G.t * 2 + i) * dt * 2;
             if (snowPos[i * 3 + 1] < -2) {
