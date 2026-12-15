@@ -3185,7 +3185,7 @@
       const OPPN = 7, OPP_LAPRND = 8, OPP_AVSPD = 190, OPP_VAR = 26;
       const H0 = 0;
       const NIT_PARTS = 280;
-      const DUSTN = 32, FOVR = 70, RAINN = 700, RAINSZ = 95, SNOWN = 500, SNOWSZ = 150, SNOWW = 2.6;
+      const DUSTN = 32, FOVR = 70, RAINN = 700, RAINSZ = 95, SNOWN = 950, SNOWSZ = 130, SNOWW = 4.6;
       const HSF = HSamples, OFF_MAX = 46;
       const OIL_FRIC = 9.5;
       const REDLINE_KMH = 130, GEAR_N = 8, PRS = 0.9;
@@ -4855,59 +4855,123 @@
         }
         dripParts.geometry.attributes.position.needsUpdate = true;
       }
-      const snowParts = makeParticles(SNOWN, 1.1, 0xffffff, 0);
+      const snowParts = makeParticles(SNOWN, 0.85, 0xffffff, 0);
       snowParts.visible = false; scene.add(snowParts);
       const snowPos = snowParts.geometry.attributes.position.array;
       for (let i = 0; i < SNOWN; i++) {
-        snowPos[i * 3] = rnd(-SNOWSZ, SNOWSZ); snowPos[i * 3 + 1] = rnd(0, 70); snowPos[i * 3 + 2] = rnd(-SNOWSZ, SNOWSZ);
+        snowPos[i * 3] = rnd(-SNOWSZ, SNOWSZ); snowPos[i * 3 + 1] = rnd(0, 46); snowPos[i * 3 + 2] = rnd(-SNOWSZ, SNOWSZ);
       }
       snowParts.geometry.attributes.position.needsUpdate = true;
 
-      /* VAJRA thunderbolts: crazy lightning strikes around the circuit */
-      const boltLight = new T.PointLight(0xcfe4ff, 0, 900, 1.2);
+      /* VAJRA thunderbolts: thick jagged bolts striking beside and on the
+         track ahead of the car, with impact flash, sparks and thunder. */
+      const boltLight = new T.PointLight(0xcfe4ff, 0, 1100, 1.1);
       scene.add(boltLight);
-      const bolts = [];
-      for (let b = 0; b < 3; b++) {
-        const bg = new T.BufferGeometry();
-        bg.setAttribute('position', new T.BufferAttribute(new Float32Array(26 * 3), 3));
-        const bm = new T.LineBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
-        const bl = new T.Line(bg, bm); bl.frustumCulled = false; bl.visible = false; scene.add(bl);
-        bolts.push({ line: bl, mat: bm, life: 0 });
+      const BOLT_SEG = 26;
+      function makeBoltRibbon(width, color, baseOpacity) {
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.BufferAttribute(new Float32Array((BOLT_SEG + 1) * 2 * 3), 3));
+        const idx = [];
+        for (let i = 0; i < BOLT_SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        geo.setIndex(idx);
+        const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+        const mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+        return { mesh, mat, width, baseOpacity };
       }
-      let boltTimer = 1.2;
-      function strikeBolt() {
-        const W = offToWorld(G.a, G.off);
-        const ang = Math.atan2(W.z, W.x) + rnd(-1.1, 1.1);
-        const rad = TRACK_R + rnd(-190, 190);
-        let x = Math.cos(ang) * rad, z = Math.sin(ang) * rad, y = rnd(95, 130);
-        const bolt = bolts.find(b => b.life <= 0) || bolts[0];
-        const arr = bolt.line.geometry.attributes.position.array;
-        for (let i = 0; i < 26; i++) {
-          arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
-          y -= rnd(3.2, 5.4); x += rnd(-4.5, 4.5); z += rnd(-4.5, 4.5);
-          if (y < 0) y = 0;
+      const bolts = [];
+      for (let b = 0; b < 4; b++) {
+        const glowC = cnv(128, 128), gx2 = glowC.getContext('2d');
+        const gg = gx2.createRadialGradient(64, 64, 2, 64, 64, 64);
+        gg.addColorStop(0, 'rgba(255,255,255,1)'); gg.addColorStop(0.35, 'rgba(190,220,255,.55)'); gg.addColorStop(1, 'rgba(160,200,255,0)');
+        gx2.fillStyle = gg; gx2.fillRect(0, 0, 128, 128);
+        const impact = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(glowC), color: 0xd8ecff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+        impact.scale.set(20, 20, 1); impact.visible = false; scene.add(impact);
+        bolts.push({
+          core: makeBoltRibbon(0.62, 0xffffff, 1),
+          glow: makeBoltRibbon(2.6, 0x7db8ff, 0.4),
+          branch: makeBoltRibbon(0.3, 0xeaf6ff, 0.85),
+          impact, life: 0, maxLife: 0.3
+        });
+      }
+      let boltTimer = 0.8;
+      function fillRibbon(ribbon, pts, side) {
+        const arr = ribbon.mesh.geometry.attributes.position.array;
+        for (let i = 0; i < pts.length; i++) {
+          const w = ribbon.width * (1 - i / pts.length * 0.55);
+          arr[i * 6] = pts[i].x - side.x * w; arr[i * 6 + 1] = pts[i].y; arr[i * 6 + 2] = pts[i].z - side.z * w;
+          arr[i * 6 + 3] = pts[i].x + side.x * w; arr[i * 6 + 4] = pts[i].y; arr[i * 6 + 5] = pts[i].z + side.z * w;
         }
-        bolt.line.geometry.attributes.position.needsUpdate = true;
-        bolt.life = rnd(0.14, 0.3); bolt.line.visible = true; bolt.mat.opacity = 1;
-        boltLight.position.set(x, 60, z);
-        boltLight.intensity = rnd(2600, 4200);
-        if (typeof sfxThunder === 'function') sfxThunder(rnd(0.15, 0.7));
+        ribbon.mesh.geometry.attributes.position.needsUpdate = true;
+      }
+      function strikeBolt() {
+        /* strike ahead of the car: on the track edge or right beside it */
+        const onTrack = Math.random() < 0.4;
+        const offSide = (Math.random() < 0.5 ? -1 : 1) * (onTrack ? rnd(0.75, 1.05) : rnd(1.5, 3.1));
+        const hit = offToWorld(G.a + rnd(130, 430), offSide);
+        const topY = hit.y + rnd(88, 122);
+        let x = hit.x + rnd(-26, 26), z = hit.z + rnd(-26, 26);
+        const pts = [];
+        for (let i = 0; i <= BOLT_SEG; i++) {
+          const f = i / BOLT_SEG;
+          pts.push({
+            x: x + (hit.x - x) * f + (i > 0 && i < BOLT_SEG ? rnd(-5.5, 5.5) * (1 - f) : 0),
+            y: topY + (hit.y - topY) * f,
+            z: z + (hit.z - z) * f + (i > 0 && i < BOLT_SEG ? rnd(-5.5, 5.5) * (1 - f) : 0)
+          });
+        }
+        pts[BOLT_SEG] = { x: hit.x, y: hit.y, z: hit.z };
+        /* branch fork from mid-bolt */
+        const forkAt = 9 + Math.floor(Math.random() * 7);
+        const branchPts = [];
+        let bx = pts[forkAt].x, by = pts[forkAt].y, bz = pts[forkAt].z;
+        const bDirX = rnd(-1, 1), bDirZ = rnd(-1, 1);
+        for (let i = 0; i <= BOLT_SEG; i++) {
+          branchPts.push({ x: bx, y: by, z: bz });
+          by -= rnd(2.2, 3.6); bx += bDirX * rnd(1.5, 3.4) + rnd(-1.6, 1.6); bz += bDirZ * rnd(1.5, 3.4) + rnd(-1.6, 1.6);
+          if (by < hit.y) by = hit.y;
+        }
+        const bolt = bolts.find(b => b.life <= 0) || bolts[0];
+        const toCam = { x: camera.position.x - hit.x, z: camera.position.z - hit.z };
+        const tl = Math.hypot(toCam.x, toCam.z) || 1;
+        const side = { x: -toCam.z / tl, z: toCam.x / tl };
+        fillRibbon(bolt.core, pts, side);
+        fillRibbon(bolt.glow, pts, side);
+        fillRibbon(bolt.branch, branchPts, side);
+        bolt.maxLife = bolt.life = rnd(0.22, 0.42);
+        bolt.core.mesh.visible = bolt.glow.mesh.visible = bolt.branch.mesh.visible = true;
+        bolt.impact.position.set(hit.x, hit.y + 2.2, hit.z);
+        bolt.impact.visible = true;
+        boltLight.position.set(hit.x, hit.y + 34, hit.z);
+        boltLight.intensity = rnd(5200, 7600);
+        try { for (let s = 0; s < 14; s++) sparkDust.spawn(hit.x, hit.y + 0.6, hit.z, rnd(-13, 13), rnd(4, 15), rnd(-13, 13)); } catch (e) { }
+        if (typeof sfxThunder === 'function') sfxThunder(rnd(0.04, 0.4));
       }
       function updateBolts(dt) {
         boltTimer -= dt;
         if (boltTimer <= 0) {
           strikeBolt();
-          if (Math.random() < 0.45) setTimeout(strikeBolt, rnd(90, 260)); /* double strike */
-          boltTimer = rnd(2.2, 5.5);
+          if (Math.random() < 0.55) setTimeout(strikeBolt, rnd(90, 240));
+          if (Math.random() < 0.22) setTimeout(strikeBolt, rnd(280, 520));
+          boltTimer = rnd(1.15, 3.3);
         }
         for (const b of bolts) {
           if (b.life > 0) {
             b.life -= dt;
-            b.mat.opacity = Math.random() < 0.4 ? rnd(0.25, 0.6) : 1; /* flicker */
-            if (b.life <= 0) { b.line.visible = false; b.mat.opacity = 0; }
+            const flick = Math.random() < 0.35 ? rnd(0.3, 0.65) : 1;
+            const fade = clamp(b.life / b.maxLife, 0, 1);
+            b.core.mat.opacity = b.core.baseOpacity * flick * fade;
+            b.glow.mat.opacity = b.glow.baseOpacity * flick * fade;
+            b.branch.mat.opacity = b.branch.baseOpacity * flick * fade;
+            b.impact.material.opacity = 0.95 * fade;
+            const sc = 15 + (1 - fade) * 17;
+            b.impact.scale.set(sc, sc, 1);
+            if (b.life <= 0) {
+              b.core.mesh.visible = b.glow.mesh.visible = b.branch.mesh.visible = b.impact.visible = false;
+              b.core.mat.opacity = b.glow.mat.opacity = b.branch.mat.opacity = b.impact.material.opacity = 0;
+            }
           }
         }
-        boltLight.intensity = Math.max(0, boltLight.intensity - dt * 26000);
+        boltLight.intensity = Math.max(0, boltLight.intensity - dt * 30000);
       }
 
       /* dust puffs */
@@ -5170,12 +5234,17 @@
         const t = AC.currentTime + (delay || 0.3);
         const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
         const lp = AC.createBiquadFilter(); lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(420, t); lp.frequency.exponentialRampToValueAtTime(60, t + 1.6);
+        lp.frequency.setValueAtTime(520, t); lp.frequency.exponentialRampToValueAtTime(55, t + 1.9);
         const gn = AC.createGain();
         gn.gain.setValueAtTime(0.001, t);
-        gn.gain.exponentialRampToValueAtTime(0.5, t + 0.06);
-        gn.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
-        s.connect(lp); lp.connect(gn); gn.connect(master); s.start(t); s.stop(t + 2);
+        gn.gain.exponentialRampToValueAtTime(0.85, t + 0.045);
+        gn.gain.exponentialRampToValueAtTime(0.001, t + 2.3);
+        s.connect(lp); lp.connect(gn); gn.connect(master); s.start(t); s.stop(t + 2.4);
+        const cs = AC.createBufferSource(); cs.buffer = noiseBuf;
+        const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+        const cg = AC.createGain();
+        cg.gain.setValueAtTime(0.55, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        cs.connect(hp); hp.connect(cg); cg.connect(master); cs.start(t, Math.random() * 0.5); cs.stop(t + 0.18);
       }
       function sfxNitro() {
         if (!audioOK || !noiseBuf) return;
@@ -6327,7 +6396,7 @@
         carDust.reset(); brakeDust.reset(); sparkDust.reset(); oppDusts.forEach(d => d.reset());
         oil.visible = false;
         applySky(3, true); G.skyPos = 4; /* RAIN start (overcast), cycle continues to clear/seasons */
-        rain = rainTarget = 0.9; snow = snowTarget = 0; weatherFade.rainCur = 0.9; weatherFade.snowCur = 0;
+        rain = rainTarget = 0; snow = snowTarget = 0.9; weatherFade.rainCur = 0; weatherFade.snowCur = 0.9; /* snow falls all race */
         rainParts.visible = true;
         setStartLights(0, false); el('ticker-txt').textContent = 'READY... 3... 2... 1...';
         pickups.forEach(p => { p.s.visible = true; p.respawn = null; });
@@ -6886,8 +6955,8 @@
           G.skyPos = (G.skyPos + 1) % SKY_ORDER.length;
           const next = SKY_ORDER[G.skyPos];
           applySky(next);
-          rainTarget = rain = (skyIdx === 3 && Math.random() < 0.7) ? rnd(0.5, 1) : 0;
-          snowTarget = snow = (skyIdx === 4 || (skyIdx === 2 && Math.random() < 0.35)) ? rnd(0.5, 1) : 0;
+          rainTarget = rain = 0;
+          snowTarget = snow = 0.9; /* continuous snowfall, never stops mid-race */
           showVx(uVxB, skyPresets[skyIdx].name.toUpperCase(), 1400);
         }
 
@@ -6980,7 +7049,7 @@
             snowPos[i * 3] += Math.sin(G.t * 2 + i) * dt * 2;
             if (snowPos[i * 3 + 1] < -2) {
               snowPos[i * 3] = W.x + rnd(-SNOWSZ, SNOWSZ);
-              snowPos[i * 3 + 1] = rnd(30, 70);
+              snowPos[i * 3 + 1] = rnd(20, 46);
               snowPos[i * 3 + 2] = W.z + rnd(-SNOWSZ, SNOWSZ);
             }
           }
