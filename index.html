@@ -5180,7 +5180,7 @@
           countdown: 3.99, offRoadT: 0, oilT: 0, raceStarted: false,
           shake: 0, flashT: 0,
           skyTimer: rnd(22, 34), skyPos: 0,
-          wallT: -1, fin: 0, raceT0: 0, goAt: 0, lapStartT0: 0, lapStartProg: 0, pauseT0: 0, ferrisA: 0, pos: 1, nitroPickups: 0, oilA: 0
+          wallT: -1, fin: 0, raceT0: 0, goAt: 0, lapStartT0: 0, lapDist: 0, pauseT0: 0, ferrisA: 0, pos: 1, nitroPickups: 0, oilA: 0
         };
       }
       let G = freshState();
@@ -6691,10 +6691,11 @@
 
         /* lap crossing */
         const oldU = uAt(G.a), newU = uAt(newA);
-        const totalProgNow = (G.lap - 1) * lapLen + newA;
-        if (newU < oldU && oldU > 0.9 && newU < 0.1 && (Date.now() - G.lapStartT0) > 20000 && (totalProgNow - G.lapStartProg) > lapLen * 0.6) {
+        const stepFwd = gap(newA, G.a);
+        if (stepFwd > 0) G.lapDist += stepFwd; /* real distance driven this lap */
+        if (newU < oldU && oldU > 0.9 && newU < 0.1 && (Date.now() - G.lapStartT0) > 20000 && G.lapDist > lapLen * 0.6) {
           G.lap++;
-          G.lapStartProg = totalProgNow;
+          G.lapDist = 0;
           G.lapTime = (Date.now() - G.lapStartT0) / 1000;
           if (G.lapTime > 20 && (G.best == null || G.lapTime < G.best)) {
             G.best = G.lapTime;
