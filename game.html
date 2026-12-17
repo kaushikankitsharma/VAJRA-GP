@@ -2129,9 +2129,11 @@
       display: flex;
       align-items: center;
       gap: 14px;
-      background: linear-gradient(160deg, rgba(26, 30, 40, .82), rgba(8, 10, 15, .82));
-      border: 1px solid rgba(255, 70, 60, .55);
+      background: linear-gradient(160deg, rgba(26, 30, 40, .96), rgba(8, 10, 15, .96));
+      border: 1px solid rgba(255, 70, 60, .75);
       backdrop-filter: blur(8px);
+      position: relative;
+      z-index: 6;
       padding: 9px 18px 9px 14px;
       transform: skewX(-10deg);
       max-width: 560px;
@@ -2175,13 +2177,13 @@
     .licence input {
       background: transparent;
       border: none;
-      border-bottom: 1px dashed rgba(255, 255, 255, .35);
+      border-bottom: 2px solid rgba(255, 53, 36, .65);
       color: #fff;
-      font: 800 19px var(--disp);
-      letter-spacing: 1.2px;
+      font: 800 20px var(--disp);
+      letter-spacing: .8px;
       text-transform: uppercase;
-      width: 150px;
-      padding: 0 2px;
+      width: 118px;
+      padding: 0 2px 1px;
       user-select: text;
       -webkit-user-select: text
     }
@@ -2678,7 +2680,7 @@
       }
 
       .licence input {
-        width: 104px;
+        width: 96px;
         font-size: 16px
       }
 
@@ -2954,7 +2956,7 @@
 
       .licence input {
         font-size: clamp(14px, 1.3vw, 19px);
-        width: clamp(100px, 10vw, 150px)
+        width: clamp(96px, 8vw, 118px)
       }
 
       .ov h1.logo {
@@ -6813,6 +6815,7 @@
         if (S.mode === 'menu') camera.setViewOffset(w, h, 0, portrait ? h * 0.02 : h * 0.08, w, h);
         else camera.clearViewOffset();
         camera.updateProjectionMatrix();
+        if (indoor) placeParked();
         slideCar(now);
         sun.position.set(p.x + 180, p.y + 320, p.z - 120); sun.target.position.copy(p); sun.target.updateMatrixWorld();
       }
@@ -7000,10 +7003,20 @@
         const beamTex = new T.CanvasTexture(beam);
         const add = (geo, mat, y, parent = room) => { const m = new T.Mesh(geo, mat); m.position.y = y; parent.add(m); return m; };
         const lightMat = (map, opacity) => new T.MeshBasicMaterial({ map, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
-        add(new T.CircleGeometry(60, 64).rotateX(-HPI), new T.MeshStandardMaterial({ color: 0x040405, roughness: .42, metalness: .85, envMap: studioEnv, envMapIntensity: .35 }), 0).receiveShadow = true;
-        add(new T.CylinderGeometry(4.3, 4.45, .22, 72), new T.MeshStandardMaterial({ color: 0x0b0c0f, roughness: .22, metalness: .8, envMap: studioEnv, envMapIntensity: .5 }), .11).receiveShadow = true;
+        add(new T.CircleGeometry(60, 64).rotateX(-HPI), new T.MeshStandardMaterial({ color: 0x1c202b, roughness: .36, metalness: .7, envMap: studioEnv, envMapIntensity: .8 }), 0).receiveShadow = true;
+        add(new T.CylinderGeometry(4.3, 4.45, .22, 72), new T.MeshStandardMaterial({ color: 0x191d27, roughness: .22, metalness: .8, envMap: studioEnv, envMapIntensity: .5 }), .11).receiveShadow = true;
         add(new T.TorusGeometry(4.36, .035, 8, 96).rotateX(HPI), new T.MeshBasicMaterial({ color: 0xcfd6e4 }), .22);
         add(new T.PlaneGeometry(9, 9).rotateX(-HPI), lightMat(glowTex, .16), .232);
+        const wall = cnv(256, 512), wc = wall.getContext('2d'), wg = wc.createLinearGradient(0, 0, 0, 512);
+        for (const [at, col] of [[0, '#10131c'], [.5, '#262d3f'], [.86, '#4a536b'], [1, '#1c202b']]) wg.addColorStop(at, col);
+        wc.fillStyle = wg; wc.fillRect(0, 0, 256, 512);
+        const col = wc.createLinearGradient(96, 0, 160, 0);
+        col.addColorStop(0, 'rgba(190,205,255,0)'); col.addColorStop(.5, 'rgba(205,218,255,.34)'); col.addColorStop(1, 'rgba(190,205,255,0)');
+        wc.fillStyle = col; wc.fillRect(96, 130, 64, 330);
+        wc.fillStyle = 'rgba(255,60,45,.28)'; wc.fillRect(0, 462, 256, 4); /* brand-red skirting line */
+        const wallTex = new T.CanvasTexture(wall); wallTex.colorSpace = T.SRGBColorSpace;
+        wallTex.wrapS = T.RepeatWrapping; wallTex.repeat.set(14, 1);
+        add(new T.CylinderGeometry(26, 26, 14, 96, 1, true), new T.MeshBasicMaterial({ map: wallTex, side: T.BackSide, fog: false, toneMapped: false }), 6.9);
         const cone = () => new T.CylinderGeometry(.5, 4.2, 11, 48, 1, true);
         add(cone(), lightMat(beamTex, .13), 5.7);
         /* parked cars: slot 0 = previous (left), slot 1 = next (right) */
@@ -7039,12 +7052,22 @@
         room.rotation.y = base;
         parked.forEach(slot => {
           const dir = slot.userData.dir, k = (myCar + dir + CARS.length) % CARS.length;
-          slot.position.set(dir * 6.7, 0, -4.6); slot.rotation.y = -dir * .55;
+          slot.rotation.y = -dir * .55;
           displayCar(slot, k);
           for (const id in slot.userData.cars) slot.userData.cars[id].visible = +id === k;
         });
       }
       const picker = new T.Raycaster();
+      function placeParked() {
+        camera.updateMatrixWorld(); room.updateMatrixWorld();
+        const floor = new T.Plane(new T.Vector3(0, 1, 0), -(room.position.y + .6));
+        parked.forEach(slot => {
+          picker.setFromCamera(new T.Vector2(slot.userData.dir * .70, .12), camera);
+          const hit = picker.ray.intersectPlane(floor, new T.Vector3());
+          if (hit) { slot.position.copy(room.worldToLocal(hit)); slot.position.y = 0; }
+          slot.scale.setScalar(.68);
+        });
+      }
       function tapCar(x, y) {
         picker.setFromCamera(new T.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera);
         const hit = parked.find(slot => picker.intersectObjects(Object.values(slot.userData.cars).filter(c => c.visible), true).length);
