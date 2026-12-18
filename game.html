@@ -4889,6 +4889,7 @@
             o.castShadow = true;
           });
           const holder = new T.Group(); holder.add(model);
+          model.position.y -= new T.Box3().setFromObject(holder).min.y; /* Concept GT's tyres sit below its origin */
           holder.updateMatrixWorld(true);
           const names = ferrari ? ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] : ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'];
           const nodes = names.map(n => model.getObjectByName(n));
