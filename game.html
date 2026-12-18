@@ -4804,6 +4804,7 @@
       const opps = [];
       for (let i = 0; i < OPPN; i++) {
         const oc = buildF1(palettes[i + 1]);
+        oc.f1Kids = oc.group.children.slice(); oc.f1Wheels = oc.wheels; oc.f1BodyMat = oc.bodyMat; oc.holders = {};
         world.add(oc.group);
         opps.push({
           m: oc, a: lapLen * ((i + 1) / (OPPN + 1)), off: rnd(-0.3, 0.3),
@@ -4818,14 +4819,32 @@
          Ferrari 458 by vicent091036 (three.js examples). Concept car (c) 2024 Darmstadt Graphics Group, CC BY 4.0 (Khronos glTF samples). */
       const carPaints = [];
       const CARS = [
-        { name: 'FERRARI 458', file: 'ferrari' },
-        { name: 'CONCEPT GT', file: 'concept' },
-        { name: 'VAJRA F1', file: null }
+        { name: 'FERRARI 458', file: 'ferrari', k: 1 },
+        { name: 'CONCEPT GT', file: 'concept', k: 1.1 }, /* Concept GT is 10% quicker */
+        { name: 'VAJRA F1', file: null, k: 500 / (MAXD * 1.28 * BOOST_KMH) } /* F1 boost top speed = 500 km/h */
       ];
       let myCar = 0; try { myCar = (+localStorage.getItem('vajra_car') || 0) % CARS.length; } catch (e) { }
       const f1Meshes = car.group.children.slice(), f1 = { wheels: car.wheels, bodyMat: car.bodyMat };
       const garage = {}; let loadFailed = false, slide = null;
-      function setCar(i) {
+      let oppDress = null; const oppSrc = {}; /* model sources so remote cars can match the host car */
+      function setOppCars() {
+        const want = net.on ? CARS[myCar].file : 'ferrari'; /* solo bots stay Ferrari, as before */
+        opps.forEach((o, i) => {
+          if (want && !o.m.holders[want] && oppSrc[want] && oppDress) {
+            const d = oppDress(o.m.group, oppSrc[want], want, palettes[net.on ? (net.colors[i] ?? i) : i + 1].body);
+            d.holder.traverse(c => { c.castShadow = false; });
+            o.m.holders[want] = d;
+          }
+          const got = want && o.m.holders[want];
+          o.m.f1Kids.forEach(m => m.visible = !got);
+          for (const k in o.m.holders) o.m.holders[k].holder.visible = k === want;
+          o.m.wheels = got ? got.wheels : o.m.f1Wheels;
+          o.m.bodyMat = got ? got.paint : o.m.f1BodyMat;
+          applyPalette(o.m, palettes[net.on ? (net.colors[i] ?? i) : i + 1]);
+        });
+      }
+      function setCar(i, save = true) {
+        const prevCar = myCar;
         myCar = (i + CARS.length) % CARS.length;
         const want = CARS[myCar].file, got = want && garage[want];
         const useF1 = !want || (!got && (loadFailed || (typeof S !== 'undefined' && S.mode !== 'menu')));
@@ -4835,9 +4854,17 @@
         car.bodyMat = got ? got.paint : f1.bodyMat;
         applyPalette(car, palettes[typeof myColor === 'number' ? myColor : 0]);
         el('car-name').textContent = CARS[myCar].name;
-        try { localStorage.setItem('vajra_car', myCar); } catch (e) { }
+        const tsEl = el('tele-speed');
+        if (tsEl) tsEl.textContent = Math.round(MAXD * 1.28 * BOOST_KMH * CARS[myCar].k) + ' km/h';
+        if (save) { try { localStorage.setItem('vajra_car', myCar); } catch (e) { } }
+        /* host changed car while a room is open: every guest follows to the same car */
+        if (prevCar !== myCar && typeof net !== 'undefined' && net.host && net.ready &&
+            typeof S !== 'undefined' && S.mode === 'menu') hostRoster();
       }
-      function pickCar(dir) { if (!slide) slide = { dir, t: 0, swapped: false, last: performance.now() }; }
+      function pickCar(dir) {
+        if (typeof net !== 'undefined' && net.on && !net.host) return; /* in a room the host's car is everyone's car */
+        if (!slide) slide = { dir, t: 0, swapped: false, last: performance.now() };
+      }
       /* showroom slide: old car leaves to one side, new one enters from the other */
       function slideCar(now) {
         if (!slide) return;
@@ -4918,8 +4945,11 @@
           done(g.scene);
         }, undefined, fail);
         let full = true; try { full = !/"quality":"low"/.test(localStorage.getItem('vajra_settings')); } catch (e) { }
+        oppDress = dress;
         const mine = (file, url) => load(url, m => {
-          garage[file] = dress(car.group, m, file, palettes[0].body); setCar(myCar);
+          oppSrc[file] = m;
+          garage[file] = dress(car.group, m, file, palettes[0].body); setCar(myCar, !(net.on && !net.host));
+          if (typeof S === 'undefined' || S.mode === 'menu') setOppCars();
           /* compile now, so picking the car or starting a race never stalls */
           renderer.compile(scene, camera);
           garage[file].holder.traverse(o => { if (o.material && o.material.map) renderer.initTexture(o.material.map); });
@@ -4929,12 +4959,15 @@
           for (const t of [grassMatG.map, ground.material.map]) { t.image = img; t.needsUpdate = true; }
         });
         mine('ferrari', full ? 'ferrari.glb' : 'ferrari-lite.glb');
-        load('ferrari-lite.glb', m => opps.forEach(o => {
-          const d = dress(o.m.group, m, 'ferrari', o.m.bodyMat.color);
-          o.m.group.children.forEach(c => c.visible = c === d.holder);
-          d.holder.traverse(c => { c.castShadow = false; });
-          o.m.wheels = d.wheels; o.m.bodyMat = d.paint;
-        }));
+        load('ferrari-lite.glb', m => {
+          oppSrc.ferrari = m;
+          opps.forEach(o => {
+            const d = dress(o.m.group, m, 'ferrari', o.m.bodyMat.color);
+            d.holder.traverse(c => { c.castShadow = false; });
+            o.m.holders.ferrari = d;
+          });
+          setOppCars();
+        });
         new T.RGBELoader(mgr).load('sky.hdr', hdr => {
           const pm = new T.PMREMGenerator(renderer);
           env = pm.fromEquirectangular(hdr).texture;
@@ -6051,7 +6084,8 @@
         peer: null, on: false, host: false, ready: false, slot: 0, code: '',
         conns: [], mesh: {}, roster: [0], names: {}, colors: {}, peerIds: {},
         players: {}, seq: 0, seenSeq: {}, ver: 0, rtt: null, hitAt: {},
-        raceId: 0, reconnTries: 0, laps: 5, goAt: 0, standings: null
+        raceId: 0, reconnTries: 0, laps: 5, goAt: 0, standings: null,
+        car: myCar, clockOff: 0, clockRtt: Infinity, gridOrder: null
       };
       const netMsg = t => el('netmsg').textContent = t;
       const sendAll = (m, skip) => {
@@ -6070,7 +6104,8 @@
         return { ...base, config: { ...(base.config || {}), iceServers: ice } };
       }
       function gridLane(slot, roster = net.roster) {
-        const sorted = [...roster].sort((a, b) => a - b);
+        const sorted = (net.gridOrder && net.gridOrder.length === roster.length)
+          ? net.gridOrder : [...roster].sort((a, b) => a - b);
         const i = sorted.indexOf(slot), n = sorted.length;
         if (i < 0 || n <= 1) return 0;
         return -0.27 + 0.54 * i / (n - 1);
@@ -6081,11 +6116,15 @@
           color: net.colors[slot] ?? slot, peerId: net.peerIds[slot] || null
         }));
       }
-      function applyRoster(list, ver, laps) {
+      function applyRoster(list, ver, laps, car) {
         if (!Array.isArray(list) || !list.length) return;
         if (ver != null && ver < net.ver) return;
         if (ver != null) net.ver = ver;
         if ([1, 3, 5].includes(laps)) net.laps = laps;
+        if (Number.isInteger(car) && car >= 0 && car < CARS.length && !net.host) {
+          net.car = car;
+          if (myCar !== car) setCar(car, false); /* same car as the host, own saved choice untouched */
+        }
         net.roster = list.map(r => r.slot).sort((a, b) => a - b);
         for (const r of list) {
           net.names[r.slot] = sanitizeName(r.name);
@@ -6146,11 +6185,12 @@
         netMsg(net.host ? (net.roster.length < 2 ? 'Share the code with a friend.' : 'Ready when you are.') : 'Waiting for the host to start.');
       }
       function hostRoster() {
+        net.car = myCar;
         net.names[0] = myName; net.colors[0] = myColor;
         net.peerIds[0] = net.peer ? net.peer.id : null;
         net.roster = [0, ...net.conns.filter(c => c.slot != null).map(c => c.slot)].sort((a, b) => a - b);
         net.ver++;
-        sendAll({ t: 'roster', roster: rosterData(), ver: net.ver, laps: net.laps });
+        sendAll({ t: 'roster', roster: rosterData(), ver: net.ver, laps: net.laps, car: myCar });
         renderLobby();
       }
       function onState(m) {
@@ -6166,13 +6206,18 @@
         return true;
       }
       function netReset(msg) {
-        const peer = net.peer, wasOn = net.on;
+        const peer = net.peer, wasOn = net.on, wasHost = net.host;
         Object.values(net.mesh).forEach(c => { try { c.close(); } catch (e) { } });
         Object.assign(net, {
           peer: null, on: false, host: false, ready: false, slot: 0, conns: [], mesh: {},
           roster: [0], names: { 0: myName }, colors: { 0: myColor }, peerIds: {},
-          players: {}, seenSeq: {}, ver: 0, rtt: null, hitAt: {}, reconnTries: 0
+          players: {}, seenSeq: {}, ver: 0, rtt: null, hitAt: {}, reconnTries: 0,
+          car: myCar, clockOff: 0, clockRtt: Infinity, gridOrder: null
         });
+        if (wasOn && !wasHost) { /* guest leaves: restore the car they had chosen themselves */
+          let own = 0; try { own = (+localStorage.getItem('vajra_car') || 0) % CARS.length; } catch (e) { }
+          if (myCar !== own) setCar(own, false);
+        }
         if (peer) try { peer.destroy(); } catch (e) { }
         el('b-host').disabled = el('b-join').disabled = false;
         netMsg(msg);
@@ -6239,7 +6284,7 @@
               if (net.colors[slot] == null) net.colors[slot] = slot;
               net.peerIds[slot] = c.peer;
               net.roster = [0, ...net.conns.filter(x => x.slot != null).map(x => x.slot)].sort((a, b) => a - b);
-              c.send({ t: 'welcome', slot, roster: rosterData(), ver: net.ver + 1, laps: net.laps });
+              c.send({ t: 'welcome', slot, roster: rosterData(), ver: net.ver + 1, laps: net.laps, car: myCar });
               hostRoster();
             };
             const helloTimer = setTimeout(welcome, 3000);
@@ -6253,7 +6298,7 @@
               } else if (m.t === 'state') {
                 m.slot = slot;
                 if (onState(m)) sendAll(m, c);
-              } else if (m.t === 'ping') c.send({ t: 'pong', ts: m.ts });
+              } else if (m.t === 'ping') c.send({ t: 'pong', ts: m.ts, hostNow: Date.now() });
             });
             c.drop = () => {
               if (!net.conns.includes(c)) return;
@@ -6263,7 +6308,7 @@
               try { c.close(); } catch (e) { }
               net.ver++;
               net.roster = [0, ...net.conns.map(x => x.slot)].sort((a, b) => a - b);
-              sendAll({ t: 'left', slot, roster: rosterData(), ver: net.ver, laps: net.laps });
+              sendAll({ t: 'left', slot, roster: rosterData(), ver: net.ver, laps: net.laps, car: myCar });
               hostRoster();
             };
             c.on('close', c.drop);
@@ -6293,13 +6338,14 @@
           c.on('data', m => {
             c.seen = performance.now();
             if (!m) return;
-            if (m.t === 'welcome') { net.slot = m.slot; net.ready = true; applyRoster(m.roster, m.ver, m.laps); }
-            else if (m.t === 'roster') applyRoster(m.roster, m.ver, m.laps);
+            if (m.t === 'welcome') { net.slot = m.slot; net.ready = true; applyRoster(m.roster, m.ver, m.laps, m.car); }
+            else if (m.t === 'roster') applyRoster(m.roster, m.ver, m.laps, m.car);
             else if (m.t === 'start') {
-              applyRoster(m.roster, m.ver, m.laps);
+              applyRoster(m.roster, m.ver, m.laps, m.car);
+              if (Array.isArray(m.grid)) net.gridOrder = m.grid;
               if (m.raceId && m.raceId === net.raceId && (S.mode === 'count' || S.mode === 'play')) return;
               net.raceId = m.raceId || (net.raceId + 1);
-              net.goAt = m.goAt || (Date.now() + 5600);
+              net.goAt = m.goAt ? m.goAt - net.clockOff : (Date.now() + 5600);
               net.standings = null;
               const wait = clamp(net.goAt - 4790 - Date.now(), 0, 9000);
               setTimeout(() => { if (net.on) startGame(); }, wait);
@@ -6309,9 +6355,17 @@
             else if (m.t === 'left') {
               delete net.players[m.slot]; delete net.seenSeq[m.slot];
               if (net.mesh[m.slot]) { try { net.mesh[m.slot].close(); } catch (e) { } delete net.mesh[m.slot]; }
-              applyRoster(m.roster, m.ver, m.laps);
+              applyRoster(m.roster, m.ver, m.laps, m.car);
             }
-            else if (m.t === 'pong') net.rtt = performance.now() - m.ts;
+            else if (m.t === 'pong') {
+              net.rtt = performance.now() - m.ts;
+              /* best (lowest-RTT) sample estimates the host clock offset, so GO lands
+                 at the same real instant even when device clocks disagree */
+              if (m.hostNow && net.rtt < net.clockRtt) {
+                net.clockRtt = net.rtt;
+                net.clockOff = m.hostNow + net.rtt / 2 - Date.now();
+              }
+            }
             else if (m.t === 'full') netReset('Room is full (max 7 players).');
             else if (m.t === 'busy') netReset('Race already started. Join after it finishes.');
           });
@@ -6326,7 +6380,14 @@
           net.raceId++;
           net.goAt = Date.now() + 5600; /* one GO time for every device */
           net.standings = null;
-          sendAll({ t: 'start', roster: rosterData(), ver: net.ver, goAt: net.goAt, raceId: net.raceId, laps: net.laps });
+          net.car = myCar;
+          /* shuffled grid: nobody (host included) always gets the inside lane */
+          net.gridOrder = [...net.roster];
+          for (let i = net.gridOrder.length - 1; i > 0; i--) {
+            const j = Math.random() * (i + 1) | 0;
+            [net.gridOrder[i], net.gridOrder[j]] = [net.gridOrder[j], net.gridOrder[i]];
+          }
+          sendAll({ t: 'start', roster: rosterData(), ver: net.ver, goAt: net.goAt, raceId: net.raceId, laps: net.laps, car: myCar, grid: net.gridOrder });
           setTimeout(() => { if (net.host) startGame(); }, Math.max(0, net.goAt - 4790 - Date.now()));
           netMsg('Starting…');
           return;
@@ -7080,7 +7141,7 @@
         hideAllOv();
         if (slide) { if (!slide.swapped) setCar(myCar + slide.dir); slide = null; }
         car.group.position.set(0, 0, 0);
-        S.mode = 'count'; setCar(myCar);
+        S.mode = 'count'; setCar(myCar, !(net.on && !net.host));
         const bestKeep = bestLapStored, hsKeep = highScoreStored;
         G = freshState(); bestLapStored = bestKeep; highScoreStored = hsKeep;
         G.goAt = net.on && net.goAt ? net.goAt : Date.now() + 4790;
@@ -7113,6 +7174,7 @@
         placePlayer();
         net.players = {}; net.seenSeq = {}; opps.forEach(o => { o.dispA = null; o.dispOff = null; });
         if (net.on) { G.a = 0; G.off = gridLane(net.slot); placePlayer(); }
+        setOppCars();
         opps.forEach((o, i) => {
           o.m.group.visible = !net.on || (i !== net.slot && net.roster.includes(i));
           nameTags[i].s.visible = o.m.group.visible;
@@ -7440,7 +7502,9 @@
         /* countdown */
         if (S.mode === 'count') {
           const prev = Math.ceil(G.countdown);
-          G.countdown -= dt;
+          /* wall-clock countdown: a slow phone no longer launches late just because
+             its frames are long (dt is capped, so frame-counting ran slow-motion) */
+          G.countdown = G.goAt ? (G.goAt - Date.now()) / 1000 - 0.8 : G.countdown - dt;
           const cur = Math.ceil(G.countdown);
           if (cur !== prev && cur >= 0) {
             el('bigct').textContent = cur === 0 ? 'GO!' : String(cur);
@@ -7495,7 +7559,7 @@
           G.boost = Math.max(0, G.boost - BOOST_DEC * dt);
         }
         const offAmt = clamp((Math.abs(G.off) - 0.55) / 0.4, 0, 1); /* smooth off-road penalty, no sudden cap cliff */
-        const carK = CARS[myCar].file === 'concept' ? 1.1 : 1; /* Concept GT is 10% quicker */
+        const carK = CARS[myCar].k;
         const maxSpd = MAXD * carK * (onOil ? 0.55 : 1) * (1 - 0.28 * offAmt); /* gentle off-road cap, no sudden speed drop */
 
         /* longitudinal */
@@ -8106,7 +8170,7 @@
           applySettings();
         }));
         const ts = el('tele-speed');
-        if (ts) ts.textContent = Math.round(MAXD * 1.28 * BOOST_KMH) + ' km/h'; /* real boost top speed */
+        if (ts) ts.textContent = Math.round(MAXD * 1.28 * BOOST_KMH * CARS[myCar].k) + ' km/h'; /* real boost top speed */
         applySettings();
       })();
       /* mute button (M key also toggles) */
@@ -8137,7 +8201,7 @@
       window.__vajra = {
         S, net, get G() { return G; }, get myName() { return myName; }, get myColor() { return myColor; },
         gridLane, randomName, sanitizeName, gearAndRpm, startGame, showMenu, requestStart,
-        hostRoom, joinRoom, netReset, renderLobby, applyRoster, onState, updateRemote, sfxCrash, cycleCamera, resetCar, get camMode() { return camMode; },
+        hostRoom, joinRoom, netReset, renderLobby, applyRoster, onState, updateRemote, setCar, pickCar, setOppCars, CARS, get myCar() { return myCar; }, sfxCrash, cycleCamera, resetCar, get camMode() { return camMode; },
         get audioOK() { return audioOK; }, applySky, get skyIdx() { return skyIdx; }, get TOTAL_LAPS() { return TOTAL_LAPS; }, get soloLaps() { return soloLaps; }, headlights, floodlights, poster, weatherFade, airflow, settings, applySettings, dripParts, roadMat, setStartLights, brollCamera, SPEEDO_MAX, hudCache, gantryLights, updateHud, applySkyBlended, resolveCarHit, updateNitroAudio, setMuted, get muted() { return muted; }, lapLen, opps, nameTags, podium, carG, renderer, scene, camera, car, inputState
       };
       /* kick off */
