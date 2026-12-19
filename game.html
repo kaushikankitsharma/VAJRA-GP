@@ -7115,6 +7115,7 @@
         parked.forEach(slot => {
           const dir = slot.userData.dir, k = (myCar + dir + CARS.length) % CARS.length;
           slot.rotation.y = -dir * .55;
+          slot.visible = !slide; /* the sliding car crosses both parked spots, so hide them until it lands */
           displayCar(slot, k);
           for (const id in slot.userData.cars) slot.userData.cars[id].visible = +id === k;
         });
@@ -7124,10 +7125,10 @@
         camera.updateMatrixWorld(); room.updateMatrixWorld();
         const floor = new T.Plane(new T.Vector3(0, 1, 0), -(room.position.y + .6));
         parked.forEach(slot => {
-          picker.setFromCamera(new T.Vector2(slot.userData.dir * .70, .12), camera);
+          picker.setFromCamera(new T.Vector2(slot.userData.dir * .86, .12), camera);
           const hit = picker.ray.intersectPlane(floor, new T.Vector3());
           if (hit) { slot.position.copy(room.worldToLocal(hit)); slot.position.y = 0; }
-          slot.scale.setScalar(.68);
+          slot.scale.setScalar(.6);
         });
       }
       function tapCar(x, y) {
